@@ -56,7 +56,7 @@ export async function runBackgroundSupervisor({
   let state;
   try { state = await readRuntimeState(stateFile); }
   catch { return 1; }
-  if (state.instanceId !== instanceId || state.state !== "starting") return 2;
+  if (state?.instanceId !== instanceId || state.state !== "starting") return 2;
   const expectedLog = path.posix.join(path.posix.dirname(stateFile), LOG_FILE_NAME);
   if (state.mode !== "background" || state.port !== DEFAULT_HEALTH_PORT ||
       state.healthUrl !== `http://127.0.0.1:${DEFAULT_HEALTH_PORT}` || state.logFile !== expectedLog) {
@@ -194,7 +194,7 @@ export async function runBackgroundSupervisor({
   }
 
   const result = await runtime.waitForExit();
-  if (!TERMINAL_STATES.has((await readRuntimeState(stateFile).catch(() => ({ state: "" }))).state)) {
+  if (!TERMINAL_STATES.has((await readRuntimeState(stateFile).catch(() => null))?.state)) {
     if (result?.code === "RUNTIME_STOPPED") {
       await updateRuntimeRecord(stateFile, instanceId, ["running", "stopping"], {
         state: "stopped", cleanup: "complete",

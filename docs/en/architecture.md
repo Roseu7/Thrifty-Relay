@@ -83,8 +83,9 @@ The source hash covers every module the server and its workers load, plus the ic
 ## Request lifecycle
 
 A Codex request is a single asynchronous step.
-It needs an explicit `permissions=full-access`, a dedicated absolute cwd, and a persistent `request_id`.
-The cwd must match the canonical configured workspace or be a subdirectory of the configured temporary work area.
+It needs an explicit `permissions=full-access` and a persistent `request_id`.
+Omit `cwd` to use the shared temporary Codex directory for a new conversation or the original directory for a continuing conversation.
+An explicit `cwd` must be an absolute path to the configured workspace, a directory inside it, or a subdirectory of the configured temporary work area.
 The adapter refuses filesystem roots and the user's home directory.
 `readOnly=true` is refused with `CODEX_READONLY_UNAVAILABLE`.
 A registered admission policy can narrow the worker's actual sandbox below what the request fields describe.

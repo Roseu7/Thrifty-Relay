@@ -29,6 +29,8 @@ export const SOURCE_BUILD_FILES = Object.freeze([
   "src/mcp/approval.mjs",
   "src/mcp/approval-pending.mjs",
   "src/mcp/admission.mjs",
+  "src/mcp/admitted-search.mjs",
+  "src/mcp/search-office-file.mjs",
   "src/mcp/access.mjs",
   "src/mcp/patch.mjs",
   "src/mcp/code-mode.mjs",

@@ -53,6 +53,10 @@ try {
   await first.release(c);
   await assert.rejects(fs.stat(activeBridgePath),{code:"ENOENT"}, "last release clears compatible bridge");
 
+  const subproject = createScopedLeaseRegistry({dir, workspace:path.join(cwd,"src","a"), configFile});
+  const sublease = await claim(subproject,file("one.mjs"));
+  await rejects(claim(first,file("src/a/one.mjs")), "REMOTE_REGISTRY_UNAVAILABLE");
+  await subproject.release(sublease);
   const adjacent = await claim(first,directory("src/a"));
   const disjoint=await claim(second,file("src/ab/two.mjs"));
   await second.release(disjoint);

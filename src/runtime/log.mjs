@@ -64,8 +64,7 @@ export async function createRuntimeLog(file, {
   if (typeof assertTrustedDirectory !== "function") throw logError("RUNTIME_LOG_UNAVAILABLE");
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) throw logError("RUNTIME_LOG_UNAVAILABLE");
   if (!path.posix.isAbsolute(file)) throw logError("RUNTIME_LOG_UNAVAILABLE");
-  const directory = path.posix.dirname(file);
-  await assertTrustedDirectory(directory, { uid });
+  const directory = await assertTrustedDirectory(path.posix.dirname(file), { uid });
   const target = path.posix.join(directory, path.posix.basename(file));
   const rotated = path.posix.join(directory, LOG_ROTATED_NAME);
 

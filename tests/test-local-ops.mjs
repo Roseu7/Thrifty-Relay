@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { PowerShellSession } from "../scripts/powershell-session.mjs";
-import { checkMcp, formatFailure, restartMcp, readStateScript, readMonitorStateScript, taskActionScript } from "../scripts/mcp-control.mjs";
+import { checkMcp, formatFailure, restartMcp, readStateScript, readMonitorStateScript, taskActionScript, orphanStopScript } from "../scripts/mcp-control.mjs";
 import { failure as recoveryFailure, previewGit, runGuidedRecovery } from "../scripts/recover-guided.mjs";
 import { formatLanguageError, getConfigPath, getSavedLanguage, languageFromLocale, parseLanguageFlags, resolveLanguagePreference, saveLanguage, translate, validateLanguage, validateLocaleCatalogs } from "../src/i18n/index.mjs";
 import { probeProcesses } from "../src/mcp/execution-guard.mjs";
@@ -110,6 +110,10 @@ if (process.platform === "win32") {
     [105, 101, "conhost.exe", "", ""],
     [106, 101, "codex.exe", "C:\\Fixture\\codex.exe", "codex.exe secret-command-text"],
     [107, 103, "conhost.exe", "C:\\Windows\\System32\\conhost.exe", "conhost.exe"],
+    // The HTTP bridge owns a second MCP and Desktop Commander; they must not invalidate the restart check.
+    [200, 10, "node.exe", process.execPath, `"${process.execPath}" "${path.join(root, "scripts", "http-bridge.mjs")}"`],
+    [201, 200, "node.exe", process.execPath, `node ${entrypoint}`],
+    [202, 201, "node.exe", process.execPath, `"${process.execPath}" "${commander}"`],
   ].map(([ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine]) => ({
     ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine, CreationDate: new Date(ProcessId * 1000).toISOString(),
   }));
@@ -134,7 +138,8 @@ if (process.platform === "win32") {
     "function Get-CimInstance { param($ClassName, $Filter, $ErrorAction) return $fixtureRows }",
     "function Test-Path { param($LiteralPath, $PathType) return $true }",
     "function Get-Content { param($LiteralPath, [switch]$Raw, $ErrorAction) return $fixtureLauncherText }",
-    "function Get-NetTCPConnection { param($LocalPort, $State, $ErrorAction) return [pscustomobject]@{OwningProcess=101; LocalAddress='127.0.0.1'} }",
+    // A live listener can report State 0; an accepted connection on the same port must not count as one.
+    "function Get-NetTCPConnection { param($LocalPort, $ErrorAction) return @([pscustomobject]@{OwningProcess=101; LocalAddress='127.0.0.1'; CimInstanceProperties=@{State=[pscustomobject]@{Value=0}}}, [pscustomobject]@{OwningProcess=999; LocalAddress='127.0.0.1'; CimInstanceProperties=@{State=[pscustomobject]@{Value=5}}}) }",
   ].join("\n");
   const fixtureSession = new PowerShellSession();
   const runFixture = async script => JSON.parse(await fixtureSession.run(script, "MCP_TEST_FIXTURE_FAILED"));
@@ -148,11 +153,42 @@ if (process.platform === "win32") {
     assert.equal(monitored.processes.length, state.processes.length);
     assert.equal(monitored.task.state, state.task.state);
     assert.equal(monitored.listeners[0].pid, state.listeners[0].pid);
+    assert.deepEqual(state.listeners.map(listener => listener.pid), [101]);
     assert.equal(state.processes.filter(row => row.roles[0] !== "other").length, 4);
     assert(!JSON.stringify(state).includes("secret-command-text"));
     const result = await checkMcp({ driver: { readState: async () => state }, inspectLocks: noLocks, stabilitySamples: 1 });
     assert.equal(result.ok, true);
     assert.equal(result.additionalProcesses.length, 4);
+    // Mentioning the bridge in other arguments must not take a process out of the check.
+    const disguised = rows.map(row => row.ProcessId === 200
+      ? { ...row, CommandLine: `"${process.execPath}" "${path.join(root, "scripts", "http-bridge.mjs")}" --other` } : row);
+    const disguisedState = await runFixture(prelude(disguised) + "\n" + readStateScript());
+    const disguisedResult = await checkMcp({ driver: { readState: async () => disguisedState }, inspectLocks: noLocks, stabilitySamples: 1 });
+    assert.equal(disguisedResult.ok, false);
+    assert.equal(disguisedResult.code, "MCP_RUNNING_PROCESS_SET_INVALID");
+    checks.push("http-bridge-tree-excluded-only-on-exact-match");
+
+    // The stop script repeats its own process search right before killing anything, so it must
+    // agree with the state reader: the bridge's tree is ignored and never killed.
+    const orphanRows = rows.filter(row => row.ProcessId !== 100);
+    const orphanPrelude = fixtureRows => [
+      prelude(fixtureRows).replace("State = 4;", "State = 3;"),
+      "$script:killed = @()",
+      "function Get-Process { param($Id, $ErrorAction) $row = @($fixtureRows | Where-Object { [int]$_.ProcessId -eq [int]$Id })[0]; $handle = [pscustomobject]@{ Id = [int]$Id; Path = $row.ExecutablePath; StartTime = $row.CreationDate }; $handle | Add-Member ScriptMethod Kill { $script:killed += $this.Id }; $handle | Add-Member ScriptMethod WaitForExit { param($ms) return $true }; return $handle }",
+    ].join("\n");
+    const orphanState = await runFixture(orphanPrelude(orphanRows) + "\n" + readStateScript());
+    const orphanProcesses = orphanState.processes.filter(row => row.roles[0] !== "other");
+    assert.deepEqual(orphanProcesses.map(row => row.pid).sort(), [101, 102, 103]);
+    const killed = await runFixture(orphanPrelude(orphanRows) + "\n" + orphanStopScript("ThriftyRelay MCP", orphanProcesses) +
+      "\nConvertTo-Json -InputObject @($script:killed) -Compress");
+    assert.deepEqual(killed, [103, 102, 101]);
+    const orphanDisguised = orphanRows.map(row => row.ProcessId === 200
+      ? { ...row, CommandLine: `"${process.execPath}" "${path.join(root, "scripts", "http-bridge.mjs")}" --other` } : row);
+    const refused = await runFixture(orphanPrelude(orphanDisguised) + "\n$failure = ''; try {\n" +
+      orphanStopScript("ThriftyRelay MCP", orphanProcesses) +
+      "\n} catch { $failure = $_.Exception.Message }; [pscustomobject]@{ reason = $failure; killed = @($script:killed) } | ConvertTo-Json -Compress");
+    assert.deepEqual(refused, { reason: "MCP_ORPHAN_OWNER_CHANGED", killed: [] });
+    checks.push("orphan-stop-ignores-http-bridge-tree");
     const unavailable = await runFixture(prelude(rows.map(row => ({ ...row, ExecutablePath: "", CommandLine: "" }))) + "\n" + readStateScript());
     const failed = await checkMcp({ driver: { readState: async () => unavailable }, inspectLocks: noLocks, stabilitySamples: 1 });
     assert.equal(failed.code, "MCP_PROCESS_IDENTITY_UNAVAILABLE");

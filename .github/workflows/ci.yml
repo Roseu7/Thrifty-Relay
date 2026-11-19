@@ -60,6 +60,9 @@ jobs:
       - name: Standard tests
         run: npm test
 
+      - name: HTTP bridge tests
+        run: npm run test:bridge
+
       - name: Codex adapter tests (fixtures only)
         run: npm run test:codex
 

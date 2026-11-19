@@ -64,7 +64,7 @@ Both task modes use `-WindowStyle Hidden` in the Action of [task.mjs](../../src/
 Stopping Windows foreground from another terminal advises Ctrl+C in the owning terminal.
 Complete cleanup of descendants when the terminal closes is unverified.
 Task stop in the basic CLI stops that tree only when, after the task stops, the listener on 8080 and the configured tunnel executable match.
-That stop gives less protection than the execution lock of `mcp:restart`.
+That stop gives less protection than the execution lock of `thriftyrelay mcp restart`.
 
 ## POSIX manual mode
 

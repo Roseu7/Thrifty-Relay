@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { applyPatch } from "../src/mcp/patch.mjs";
 import { discoverSkills } from "../src/skills/catalog.mjs";
 import { extractImages, imageBlocks, storeImages, loadImages, storedImageRefs, removeImages } from "../src/mcp/image-content.mjs";
 
@@ -213,6 +214,23 @@ try {
   if (!failure.isError || await fs.readFile(a, "utf8") !== "ALPHA\r\nbeta\r\n") {
     throw new Error("patch mismatch did not fail atomically");
   }
+
+  const rename = fs.rename;
+  try {
+    fs.rename = async (from, to) => {
+      if (to === b) {
+        await fs.writeFile(a, "external update");
+        throw new Error("second rename failed");
+      }
+      return rename(from, to);
+    };
+    await assert.rejects(applyPatch([
+      { path: a, edits: [{ old_string: "ALPHA", new_string: "updated" }] },
+      { path: b, edits: [{ old_string: "BLUE", new_string: "updated" }] },
+    ]), error => error.execution_unknown === true && error.message.includes("ROLLBACK INCOMPLETE"));
+    assert.equal(await fs.readFile(a, "utf8"), "external update");
+    assert.equal(await fs.readFile(b, "utf8"), "red\nBLUE\n");
+  } finally { fs.rename = rename; }
 
   const missingEdit = await client.callTool({ name: "remote_task", arguments: {
     steps: [{ kind: "edit", file_path: a, old_string: "MISSING_EDIT_MARKER", new_string: "NO" }],

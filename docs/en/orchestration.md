@@ -55,7 +55,7 @@ A Codex submission uses `remote_task` with `execution: "async"` and one `kind: "
 | Field | Purpose |
 | --- | --- |
 | `prompt` | The task description. |
-| `cwd` | An existing absolute working directory accepted by the adapter. |
+| `cwd` | Omit to run in the shared `<tempWorkspace>/codex` directory, or in the original directory when continuing a conversation. To work on a project, give an existing absolute working directory accepted by the adapter. |
 | `permissions` | Set to `"full-access"`; the registered policy selects the worker sandbox. |
 | `request_id` | A unique ID for this task intent, retained for an unchanged resend. |
 | `model_role` | `base` for ordinary work or `upper` for justified escalation. |
@@ -64,7 +64,8 @@ A Codex submission uses `remote_task` with `execution: "async"` and one `kind: "
 | `expected_files` | Optional cwd-relative file names for the review. |
 | `write_scopes` | Optional admission declaration described in [admission](admission.md). |
 
-The working directory must equal the configured workspace or be a subdirectory of the configured temporary work area.
+The working directory must be the configured workspace, a directory inside it, or a subdirectory of the configured temporary work area.
+Omitting `cwd` uses the shared `<tempWorkspace>/codex` directory, or the original directory when continuing a conversation. The shared directory is not removed automatically after a task succeeds.
 Filesystem roots and the user's home directory are refused.
 Codex submissions reject `scratch: true` and `readOnly: true`.
 For read-only Codex execution, the registered policy must select the `read-only` sandbox.

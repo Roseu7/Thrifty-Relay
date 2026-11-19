@@ -124,7 +124,7 @@ They grant no admission and do not inventory all side effects.
 
 ### Windows process control
 
-Use the guarded `mcp:restart` procedure for a live Windows host.
+Use the guarded `thriftyrelay mcp restart` procedure for a live Windows host.
 The basic lifecycle CLI omits some writer-lock protections.
 
 The following need verification:

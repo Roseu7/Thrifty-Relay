@@ -55,9 +55,9 @@ thriftyrelay mcp restart
 thriftyrelay mcp check
 ~~~
 
-1. Run `mcp:check` to verify the local state without changing it.
-2. If the check passes, run `mcp:restart`.
-3. Run `mcp:check` again to verify the restarted task and processes.
+1. Run `thriftyrelay mcp check` to verify the local state without changing it.
+2. If the check passes, run `thriftyrelay mcp restart`.
+3. Run `thriftyrelay mcp check` again to verify the restarted task and processes.
 
 Restart refuses the following states:
 
@@ -176,7 +176,7 @@ Removing the task store or admission policy requires a separately reviewed opera
 | `THRIFTYRELAY_TASK_DIR` | Task store shared by participating writing processes. |
 | `THRIFTYRELAY_TEMP_WORKSPACE` | Exact temporary work root; overrides the saved `tempWorkspace` and platform default. |
 | `THRIFTYRELAY_TEMP_DIR` | Override for the platform default when neither `THRIFTYRELAY_TEMP_WORKSPACE` nor `tempWorkspace` is set. |
-| `THRIFTYRELAY_CODEX_WORKSPACE` | Exact canonical workspace allowed at Codex entry; absent means Codex delegation is disabled. |
+| `THRIFTYRELAY_CODEX_WORKSPACE` | Workspace root for Codex project directories, including subdirectories; absent means Codex delegation is disabled. |
 | `CODEX_HOME` | Existing Codex authentication/session location, when overridden. |
 | `THRIFTYRELAY_RUNTIME_KEY` | Temporary credential-source override; see [key handling](setup.md#temporary-runtime-key). |
 | `THRIFTYRELAY_TEST_ROOT` | Dedicated absolute test-artifact area, not the live task store. |

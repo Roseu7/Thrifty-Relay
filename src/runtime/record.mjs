@@ -45,7 +45,7 @@ export function createRuntimeRecord({
 // transition before every update so a replaced record is never overwritten.
 export async function updateRuntimeRecord(file, instanceId, expectedStates, patch) {
   const current = await readRuntimeState(file);
-  if (current.instanceId !== instanceId || !expectedStates.includes(current.state)) {
+  if (current?.instanceId !== instanceId || !expectedStates.includes(current.state)) {
     throw recordError("RUNTIME_STATE_CONFLICT");
   }
   return writeRuntimeState(file, { ...current, ...patch });

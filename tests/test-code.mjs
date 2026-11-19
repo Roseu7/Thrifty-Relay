@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { runCodeMode } from "../src/mcp/code-mode.mjs";
 import { VERSION } from "../src/version.mjs";
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "thriftyrelay-code-mode-"));
@@ -27,6 +28,12 @@ const check = async (code, expected, shouldFail = false) => {
   console.log("PASS", expected);
 };
 try {
+  const uncertain = await runCodeMode('try { await tools.write({}); } catch {}', async () => ({
+    failed: true, execution_unknown: true, summary: "write outcome unknown",
+  }));
+  assert(uncertain.failed && uncertain.execution_unknown, "Catching an error must preserve an unknown write outcome");
+  const noDispatch = await runCodeMode('throw Error("before dispatch")', () => { throw Error("unexpected call"); });
+  assert(noDispatch.failed && !noDispatch.execution_unknown, "A script error before dispatch must release the guard");
   await client.connect(transport);
   const names = (await client.listTools()).tools.map((tool) => tool.name);
   assert(names.join(",") === "health,remote_task,open_approval,pending_approvals,approve_task,decline_task,approval_step,remote_inspect,open_settings,settings_update", "Unexpected tools: " + names);
@@ -42,6 +49,7 @@ try {
     'let n=0; for(let i=0;i<6;i++) if(i%2===0) n+=i; text("BRANCH_LOOP_"+n);',
     "BRANCH_LOOP_6",
   );
+  await check('text(undefined); text("BRIDGE_"+typeof globalThis.__hostBridge)', "undefined\nBRIDGE_undefined");
   await check('text("NODE_ACCESS_"+typeof process+"_"+typeof require+"_"+typeof fetch)', "NODE_ACCESS_undefined_undefined_undefined");
   await check('await tools.step({kind:"code",code:"text(1)"});', "Invalid Code Mode operation", true);
   await check('await tools.run({command:"exit 7",shell:"pwsh.exe",timeout_ms:20000});', "SCRIPT_ERROR", true);

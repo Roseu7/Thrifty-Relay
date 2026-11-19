@@ -1,7 +1,7 @@
 {
   "name": "thrifty-relay",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "ThriftyRelay - a local MCP bridge for ChatGPT and Codex",
   "main": "index.mjs",
   "bin": {
@@ -41,6 +41,7 @@
     "test:policy-install": "node tests/test-runner.mjs policy-install",
     "test:admission": "node tests/test-runner.mjs admission",
     "test:scratch": "node tests/test-runner.mjs scratch",
+    "test:bridge": "node tests/test-runner.mjs bridge",
     "test:live": "node tests/test-runner.mjs live",
     "test:sweep": "node tests/test-runner.mjs sweep",
     "check": "node scripts/check-syntax.mjs",

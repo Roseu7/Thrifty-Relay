@@ -189,6 +189,16 @@ try {
   assert.equal(unicode.structuredContent.total_bytes, 39000);
   assert(Buffer.byteLength(unicode.structuredContent.body) <= 8192);
   assert(!unicode.structuredContent.body.endsWith("\uFFFD"));
+  let page = unicode.structuredContent;
+  let whole = page.body;
+  while (page.truncated) {
+    assert.equal(page.next_offset, Buffer.byteLength(whole));
+    page = (await client.callTool({ name: "approval_step", arguments: {
+      task_id: previewId, index: 0, offset: page.next_offset,
+    } })).structuredContent;
+    whole += page.body;
+  }
+  assert.equal(whole, "日本語🙂".repeat(3000));
   const command = await client.callTool({ name: "approval_step", arguments: { task_id: previewId, index: 1 } });
   assert.equal(command.structuredContent.body, "echo one\necho two");
   await client.callTool({ name: "decline_task", arguments: { task_id: previewId } });

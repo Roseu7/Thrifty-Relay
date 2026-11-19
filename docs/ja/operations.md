@@ -62,9 +62,9 @@ thriftyrelay mcp restart
 thriftyrelay mcp check
 ~~~
 
-1. `mcp:check`でローカルの状態を読み取り専用で確認します。
-2. 確認に成功したら`mcp:restart`を実行します。
-3. もう一度`mcp:check`でタスクとプロセスを確認します。
+1. `thriftyrelay mcp check`でローカルの状態を読み取り専用で確認します。
+2. 確認に成功したら`thriftyrelay mcp restart`を実行します。
+3. もう一度`thriftyrelay mcp check`でタスクとプロセスを確認します。
 
 次の状態では再起動を拒否します。
 
@@ -196,7 +196,7 @@ ThriftyRelayを停止できない場合や、その所有権を確認できな�
 | `THRIFTYRELAY_TASK_DIR` | 参加する書き込み側が共有するタスクストア。 |
 | `THRIFTYRELAY_TEMP_WORKSPACE` | 一時作業の正確なルート。保存された`tempWorkspace`とプラットフォームのデフォルトより優先されます。 |
 | `THRIFTYRELAY_TEMP_DIR` | `THRIFTYRELAY_TEMP_WORKSPACE`と`tempWorkspace`が未設定の場合に、プラットフォームのデフォルトを上書きします。 |
-| `THRIFTYRELAY_CODEX_WORKSPACE` | Codexの受付で許可する作業ディレクトリ。実体パスの完全一致が必要です。存在しない場合はCodexへの委任が無効になります。 |
+| `THRIFTYRELAY_CODEX_WORKSPACE` | Codexの受付で許可する作業ディレクトリ。このディレクトリとその配下を指定できます。存在しない場合はCodexへの委任が無効になります。 |
 | `CODEX_HOME` | 上書きされている場合の、既存のCodex認証とセッションの場所。 |
 | `THRIFTYRELAY_RUNTIME_KEY` | 一時的な資格情報ソースの上書き。[キーの扱い](setup.md#temporary-runtime-key)を参照してください。 |
 | `THRIFTYRELAY_TEST_ROOT` | 実タスクストアとは別の、テスト成果物専用の絶対パス領域。 |

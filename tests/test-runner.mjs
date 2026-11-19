@@ -12,7 +12,8 @@ const suites = { standard: "test.mjs", async: "test-async.mjs", code: "test-code
   "approval-pending": "test-approval-pending.mjs",
   "approval-gate": "test-approval-gate.mjs",
   "approval-decline": "test-approval-decline.mjs",
-  "policy-install": "test-policy-install.mjs", admission: "test-admission.mjs", scratch: "test-scratch.mjs" };
+  "policy-install": "test-policy-install.mjs", admission: "test-admission.mjs", scratch: "test-scratch.mjs",
+  bridge: "test-http-bridge.mjs" };
 try {
   const suite = process.argv[2];
   if (!suites[suite] && suite !== "sweep") throw new Error("TEST_UNKNOWN_SUITE");

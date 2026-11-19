@@ -47,6 +47,7 @@ export function compareFiles(before, after, expected) {
   for (const name of [...new Set([...Object.keys(before.files), ...Object.keys(after.files)])].sort()) {
     const a = before.files[name], b = after.files[name];
     if (a?.sha256 === b?.sha256) continue;
+    if ((!a && !before.complete) || (!b && !after.complete)) continue;
     changes.push({ path: name, change: !a ? "added" : !b ? "deleted" : "modified",
       before: a?.sha256 || null, after: b?.sha256 || null, planned: planned ? planned.has(name) : null });
   }

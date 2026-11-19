@@ -120,6 +120,54 @@ try {
     steps: [{ ...scratchBase.steps[0], cwd: scratchCwd, request_id: randomUUID() }] });
   assert(scratchFlag.isError && text(scratchFlag).includes("CODEX_SCRATCH_UNSUPPORTED"));
   checks.push("codex_scratch_cwd_allows_only_a_subdirectory");
+
+  // Projects inside the workspace are valid starting points; a sibling that merely shares the
+  // parent is not, and the refusal names the root so the caller does not have to guess.
+  const nestedCwd = path.join(f.cwd, "project");
+  await fs.mkdir(nestedCwd, { recursive: true });
+  await fs.mkdir(path.join(f.cwd, "tasks", "codex", "requests"), { recursive: true });
+  await fs.writeFile(path.join(f.cwd, "tasks", "codex", "requests", "fixture.json"), JSON.stringify({ state: "running" }));
+  const nestedSubmit = await f.submit({ ...scratchBase,
+    steps: [{ ...scratchBase.steps[0], cwd: nestedCwd, request_id: randomUUID() }] });
+  assert(!nestedSubmit.isError, text(nestedSubmit));
+  assert.equal((await f.done(idOf(nestedSubmit))).status, "succeeded");
+  assert.equal(await fs.readFile(path.join(nestedCwd, "invocations.txt"), "utf8"), "run\n");
+  const siblingCwd = `${f.cwd}-sibling`;
+  await fs.mkdir(siblingCwd, { recursive: true });
+  const siblingSubmit = await f.submit({ ...scratchBase,
+    steps: [{ ...scratchBase.steps[0], cwd: siblingCwd, request_id: randomUUID() }] });
+  assert(siblingSubmit.isError && text(siblingSubmit).includes("CODEX_WORKSPACE_NOT_ALLOWED"));
+  assert(text(siblingSubmit).includes(process.env.THRIFTYRELAY_CODEX_WORKSPACE));
+  checks.push("codex_cwd_allows_workspace_subdirectories_only");
+
+  // Omitting cwd uses one shared directory: a duplicate must not look like a new request, a
+  // conversation must stay where it started, and the directory must outlive a successful task.
+  const { cwd: _explicit, ...withoutCwd } = scratchBase.steps[0];
+  const defaultCwd = path.join(scratchRoot, "codex");
+  const defaultStep = { ...withoutCwd, request_id: randomUUID() };
+  const defaultSubmit = await f.submit({ ...scratchBase, steps: [defaultStep] });
+  assert(!defaultSubmit.isError, text(defaultSubmit));
+  assert.equal((await f.done(idOf(defaultSubmit))).status, "succeeded");
+  assert.equal(await fs.readFile(path.join(defaultCwd, "invocations.txt"), "utf8"), "run\n");
+  assert(/duplicate/.test(text(await f.submit({ ...scratchBase, steps: [defaultStep] }))));
+  const defaultConversation = JSON.parse(text(await f.manager.inspect({ task_id: idOf(defaultSubmit), step_index: 0 }))).conversation_id;
+  const defaultContinue = await f.submit({ ...scratchBase,
+    steps: [{ ...withoutCwd, conversation_id: defaultConversation, request_id: randomUUID() }] });
+  assert.equal((await f.done(idOf(defaultContinue))).status, "succeeded");
+  const nestedStep = await f.submit({ ...scratchBase, steps: [{ ...scratchBase.steps[0], cwd: nestedCwd, request_id: randomUUID() }] });
+  const nestedConversation = JSON.parse(text(await f.manager.inspect({ task_id: idOf(nestedStep), step_index: 0 }))).conversation_id;
+  await f.done(idOf(nestedStep));
+  const nestedInvocations = await fs.readFile(path.join(nestedCwd, "invocations.txt"), "utf8");
+  const nestedContinue = await f.submit({ ...scratchBase,
+    steps: [{ ...withoutCwd, conversation_id: nestedConversation, request_id: randomUUID() }] });
+  assert.equal((await f.done(idOf(nestedContinue))).status, "succeeded");
+  assert.notEqual(await fs.readFile(path.join(nestedCwd, "invocations.txt"), "utf8"), nestedInvocations);
+  const configuredTemp = process.env.THRIFTYRELAY_TEMP_WORKSPACE;
+  delete process.env.THRIFTYRELAY_TEMP_WORKSPACE;
+  const noTemp = await f.submit({ ...scratchBase, steps: [{ ...withoutCwd, request_id: randomUUID() }] });
+  assert(noTemp.isError && text(noTemp).includes("CODEX_CWD_REQUIRED"));
+  process.env.THRIFTYRELAY_TEMP_WORKSPACE = configuredTemp;
+  checks.push("codex_omitted_cwd_uses_shared_temp_or_conversation_directory");
   const corrupt = f.args();
   const corruptFile = path.join(f.dir, "codex", "requests", createHash("sha256").update(corrupt.steps[0].request_id).digest("hex") + ".json");
   await fs.writeFile(corruptFile, "{");

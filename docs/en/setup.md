@@ -75,7 +75,7 @@ CI never connects to ChatGPT or runs real models; see [contributing](../../CONTR
 
 ## Windows setup
 
-Run from this checkout:
+Run from the directory you want Codex to work in:
 
 ~~~powershell
 thriftyrelay setup
@@ -161,7 +161,7 @@ This handling reduces accidental inheritance; it is not an OS security boundary.
 
 Use the [operations command table](operations.md#daily-lifecycle) for daily commands and platform-specific behavior.
 `--foreground` is accepted only for POSIX `start` and `restart`.
-For an existing live Windows MCP, use [Windows MCP control](operations.md#windows-mcp-control) and `mcp:restart` for full writer-lock protection.
+For an existing live Windows MCP, use [Windows MCP control](operations.md#windows-mcp-control) and `thriftyrelay mcp restart` for full writer-lock protection.
 
 <a id="chatgpt-connection"></a>
 ## Connect ChatGPT
@@ -289,9 +289,10 @@ For an ordinary `remote_task`:
 3. Use an absolute path when the target is elsewhere.
    Absolute paths receive normal admission checks.
 
-For Codex, use an absolute `cwd` that is either:
+For Codex, omitting `cwd` runs in `<tempWorkspace>/codex`.
+Elsewhere, use an absolute `cwd` that is either:
 
-- The canonical configured workspace itself
+- The canonical configured workspace or a directory inside it
 - A subdirectory of the temporary root
 
 Codex rejects `scratch: true`.
@@ -320,7 +321,7 @@ They observe configuration and current state; they do not start, repair, registe
 
 | ID | What it checks | Representative codes |
 | --- | --- | --- |
-| `environment` | Node version, installed Codex SDK, and platform native binary. | `ENV_READY`, `ENV_POSIX_READY`, `ENV_NODE_RECOMMENDED`, `ENV_SDK_MISSING`, `ENV_NATIVE_BINARY_MISSING` |
+| `environment` | Node version, installed Codex SDK, and platform native binary. | `ENV_READY`, `ENV_POSIX_READY`, `ENV_NODE_UNSUPPORTED`, `ENV_SDK_MISSING`, `ENV_NATIVE_BINARY_MISSING` |
 | `config` | Readable JSON, supported platform mode, and an absolute workspace. | `CONFIG_READY`, `CONFIG_NOT_INSTALLED`, `CONFIG_INVALID`, `CONFIG_MODE_INVALID`, `CONFIG_INCOMPLETE` |
 | `credentials` | Whether the selected environment or OS credential source can supply the tunnel API key. | `CREDENTIAL_REGISTERED`, `CREDENTIAL_UNCONFIGURED`, `CREDENTIAL_BACKEND_ERROR` |
 | `startup` | Windows task definition or selected foreground/manual mode. | `STARTUP_TASK_REGISTERED`, `STARTUP_TASK_INVALID`, `STARTUP_FOREGROUND_CONFIGURED`, `STARTUP_MANUAL` |

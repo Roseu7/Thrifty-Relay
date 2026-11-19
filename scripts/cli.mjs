@@ -85,6 +85,7 @@ function humanReport(command, checks, language) {
       status: translate(language, `doctor.status.${item.status.toLowerCase()}`),
       code: item.code,
       message: translate(language, item.messageKey || doctorMessageKey(item.code), {
+        errorCode: item.evidence?.errorCode || item.code,
         policyCommand: "thriftyrelay register-policy --file <policy.json>",
       }),
     }));
@@ -382,7 +383,10 @@ export async function runCli({
       }
       const taskName = config.taskName || TASK_NAME;
       try {
-        if (command === "restart") await stopTaskRuntime({ config, name: taskName, platform, env });
+        if (command === "restart") {
+          const stopped = await stopTaskRuntime({ config, name: taskName, platform, env });
+          if (!stopped.ok) return runtimeFailure(stopped, language, stderr);
+        }
         await withSpinner(translate(language, "cli.progress.startingTask"),
           () => taskAdapter(platform).startTask({ name: taskName }), { stream: stderr, env });
         const ready = await withSpinner(translate(language, "cli.progress.checking"),

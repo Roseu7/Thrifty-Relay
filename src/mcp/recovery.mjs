@@ -117,7 +117,7 @@ async function verifyScopedStopped(dir, lease, expectedHashes, workspace) {
 export async function inspectScopedRecovery(dir, workspace) {
   const active = await exists(path.join(dir, "codex", "active.lock")) ?
     await lockSnapshot(path.join(dir, "codex", "active.lock")) : null;
-  const root = workspace || process.env.THRIFTYRELAY_CODEX_WORKSPACE || active?.record?.workspace;
+  const root = workspace || active?.record?.workspace || process.env.THRIFTYRELAY_CODEX_WORKSPACE;
   if (!root) guardError("REMOTE_REGISTRY_UNAVAILABLE");
   const registry = createScopedLeaseRegistry({ dir, workspace: root });
   const snapshot = await registry.recoverySnapshot();
@@ -160,7 +160,7 @@ export async function inspectRecovery(dir) {
   const registryFile = path.join(dir, "codex", "leases.json");
   if (record?.type === "scope_bridge" || await exists(registryFile) || await exists(path.join(dir, "codex", "admission.lock"))) {
     try {
-      const workspace = process.env.THRIFTYRELAY_CODEX_WORKSPACE || record?.workspace ||
+      const workspace = record?.workspace || process.env.THRIFTYRELAY_CODEX_WORKSPACE ||
         JSON.parse(await fs.readFile(registryFile, "utf8")).workspace;
       scoped = await createScopedLeaseRegistry({ dir, workspace }).inspect();
     } catch { scoped = { status: "unavailable", lease_count: null, unknown_count: null, scope_bridge: null, leases: [] }; }
@@ -355,7 +355,7 @@ export async function recoverScopedLease({ dir, expected, task_id, lease_id, app
   try { await fs.mkdir(auditDir, { recursive: true }); }
   catch { guardError("REMOTE_RECOVERY_AUDIT_UNAVAILABLE"); }
   const auditStats = await fs.lstat(auditDir).catch(() => null);
-  if (!auditStats.isDirectory() || auditStats.isSymbolicLink() || !(await resolvesWithoutLink(auditDir))) {
+  if (!auditStats?.isDirectory() || auditStats.isSymbolicLink() || !(await resolvesWithoutLink(auditDir))) {
     guardError("REMOTE_RECOVERY_AUDIT_UNAVAILABLE");
   }
   const receiptFile = path.join(auditDir, auditId + ".json");

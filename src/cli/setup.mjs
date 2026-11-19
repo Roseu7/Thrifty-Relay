@@ -397,13 +397,14 @@ export async function runSetup({
     try { existingTask = await readExistingTask({ name: TASK_NAME }); } catch { existingTask = null; }
     if (existingTask) {
       try {
-        await step(() => withProgress(translate(language, "setup.progress.stoppingTask"), () =>
+        const stopped = await step(() => withProgress(translate(language, "setup.progress.stoppingTask"), () =>
           (taskStopper || (options => stopTaskRuntime(options)))({
             config: mergedSettings,
             name: existingTask.name || TASK_NAME,
             platform,
             env,
           })));
+        if (stopped?.ok === false) return result("taskStopFailed", language, { code: stopped.code || "TASK_STOP_UNCONFIRMED" });
       } catch (error) {
         return result("taskStopFailed", language, { code: error?.code || "TASK_STOP_FAILED" });
       }

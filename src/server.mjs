@@ -4,6 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
+import { randomInt } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -21,6 +22,7 @@ import { formatSettingsFallback, publicSettingsPayload, readSettings, updateSett
 import { getConfigPath, resolveLanguagePreference, translate } from "./i18n/index.mjs";
 import { applyPatch } from "./mcp/patch.mjs";
 import { admissionState, evaluateStepResolved, recordRefusal, tierForPolicy } from "./mcp/admission.mjs";
+import { searchAdmittedFiles } from "./mcp/admitted-search.mjs";
 import { approvalDirectory, approvalForTask, bindingHash, consumeWindow, openWindow } from "./mcp/approval.mjs";
 import {
   claimPending, closePending, createPending, expirePending, finishPending, PENDING_TTL_MS,
@@ -109,7 +111,7 @@ function truncate(text, maxChars) {
     text.slice(-tail);
 }
 function taskId() {
-  return `task_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  return `task_${Date.now().toString(36)}_${randomInt(36 ** 6).toString(36).padStart(6, "0")}`;
 }
 const TASK_ID_PATTERN = /^task_[a-z0-9]+_[a-z0-9]{6}$/;
 
@@ -294,6 +296,42 @@ async function runSearch(step, context = {}) {
     failed: interrupted || !completed || searchFailed,
     status: interrupted ? (context.reason?.() || "cancelled") : (!completed && !searchFailed ? "timed_out" : undefined),
   };
+}
+
+async function runAdmittedSearch(step, context, admission) {
+  const timeoutMs = step.timeout_ms ?? 15000;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal = context.signal ? AbortSignal.any([context.signal, timeout]) : timeout;
+  const root = admission.decisions[0].resolved_target;
+  try {
+    // Depth zero runs Desktop Commander's allowedDirectories check without reading entries.
+    const checked = await callChild("list_directory", { path: root, depth: 0, origin: "llm" });
+    if (checked.isError) throw new Error("SEARCH_ROOT_UNAVAILABLE");
+    const results = await searchAdmittedFiles(step, {
+      root, signal,
+      admitFile: async file => {
+        const relative = path.relative(root, file);
+        if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep)) return null;
+        const decision = await evaluateStepResolved({
+          ...admission.readContext, step: { kind: "read", path: path.join(step.path, relative) },
+        });
+        if (!decision.allowed) return null;
+        const resolved = decision.decisions[0].resolved_target;
+        if (resolved !== file || !(await fs.lstat(resolved).catch(() => null))?.isFile()) return null;
+        return resolved;
+      },
+    });
+    signal.throwIfAborted();
+    return {
+      result: { content: [{ type: "text", text: results.join("\n") || "No matches found." }] },
+      summary: `search: OK (${results.length} results shown)`,
+      failed: false,
+    };
+  } catch {
+    const status = context.signal?.aborted ? context.reason?.() || "cancelled" : timeout.aborted ? "timed_out" : "failed";
+    const summary = status === "timed_out" ? "search: TIMEOUT" : status === "cancelled" ? "search: CANCELLED" : "search: ERROR (admitted search failed)";
+    return { result: { content: [{ type: "text", text: summary }] }, summary, failed: true, status };
+  }
 }
 
 function approvalFailure(text) {
@@ -566,10 +604,13 @@ async function stepAdmission(step, context = {}) {
     ? await approvalForTask({ directory: approvalDirectory(), taskId: context.task_id, policy: state.policy }).catch(() => null)
     : null;
   const { tier } = approval ? { tier: "full" } : tierForPolicy({ policy: state.policy });
-  return evaluateStepResolved({
-    step, policy: state.policy, tier, appDirectory: APP_DIR, home: os.homedir(),
+  const readContext = {
+    policy: state.policy, tier, appDirectory: APP_DIR, home: os.homedir(),
     taskId: context.task_id ?? context.taskId ?? null,
-  });
+  };
+  const decision = await evaluateStepResolved({ ...readContext, step });
+  return step.kind === "search" && decision.allowed && tier !== "full"
+    ? { ...decision, readContext } : decision;
 }
 
 async function executeStep(step, context = {}) {
@@ -579,7 +620,7 @@ async function executeStep(step, context = {}) {
     // caller can act on, and the loop continues or stops according to stop_on_error.
     await recordRefusal({
       code: admission.code, detail: admission.detail, kind: step.kind,
-      taskId: context.taskId ?? context.task?.id ?? null,
+      taskId: context.task_id ?? context.taskId ?? context.task?.id ?? null,
     }).catch(() => {});
     return {
       result: { isError: true, content: [{ type: "text", text: admission.code + (admission.detail ? ": " + admission.detail : "") }] },
@@ -626,13 +667,13 @@ async function executeStep(step, context = {}) {
       return { result: { content: [{ type: "text", text: summary }] }, summary, failed: false };
     }
     case "search":
-      return runSearch(step, context);
+      return admission.readContext ? runAdmittedSearch(step, context, admission) : runSearch(step, context);
     case "code":
       return runCodeMode(step.code, async (request, nestedContext) => {
         const parsed = StepSchema.safeParse(request);
         if (!parsed.success || ["code", "codex"].includes(parsed.data.kind)) {
-          throw new Error("Invalid Code Mode operation: " +
-            (parsed.success ? "nested code/codex is not allowed" : parsed.error.issues[0]?.message));
+          throw Object.assign(new Error("Invalid Code Mode operation: " +
+            (parsed.success ? "nested code/codex is not allowed" : parsed.error.issues[0]?.message)), { execution_unknown: false });
         }
         const executed = await executeStep(parsed.data, nestedContext);
         return { ...executed, output: compactText(textOf(executed.result)) };
@@ -729,8 +770,8 @@ const CodeStep = z.object({
 const CodexStep = z.object({
   kind: z.literal("codex"),
   prompt: z.string().min(1).max(32000),
-  cwd: z.string().min(1).describe(
-    "The configured Codex workspace, as an absolute path. It does not limit which paths other step kinds can use."),
+  cwd: z.string().min(1).optional().describe(
+    "Omit to work in the shared temporary Codex directory, or to continue in a conversation's directory. To work on a project, give the configured Codex workspace or a directory inside it, as an absolute path. It does not limit which paths other step kinds can use."),
   request_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}$/).describe(
     "Unique per task intent. Reuse it only to resend the identical request, such as after quota approval. Never resend a write with an unknown outcome under a new ID; recovery is local-only through thriftyrelay recover."),
   quota_warning_approved: z.boolean().optional().describe(
@@ -884,7 +925,7 @@ registerTool("remote_task", {
     execution: z.enum(["sync", "async"]).default("sync"),
     task_timeout_ms: z.number().int().min(1000).max(14400000).default(1800000),
     scratch: z.boolean().default(false).describe(
-      "Create a per-task temporary directory under the configured work area. Relative paths and the {{scratch}} token resolve there; absolute paths still pass admission. This does not change run/call/code or Codex permissions, and Codex steps reject it: name an absolute cwd instead."),
+      "Create a per-task temporary directory under the configured work area. Relative paths and the {{scratch}} token resolve there; absolute paths still pass admission. This does not change run/call/code or Codex permissions, and Codex steps reject it: omit cwd or name an absolute one instead."),
   }),
   annotations: {
     readOnlyHint: false,
@@ -980,6 +1021,7 @@ registerTool("approve_task", {
   if (initial.state !== "pending" && initial.state !== "expired") {
     return approvalFailure(approvalStateMessage(initial, task_id) ?? "APPROVAL_WINDOW_NOT_FOUND: " + task_id);
   }
+  if (await sourceBuild(APP_DIR) !== START_BUILD) return approvalFailure("REMOTE_SOURCE_CHANGED_RESTART_REQUIRED");
   // Claim exactly once. Everything below either proceeds with this record or closes it; no
   // helper is allowed to claim the same id again.
   const claimed = await claimPending({ directory, taskId: task_id });
@@ -1076,11 +1118,11 @@ registerTool("decline_task", {
 registerTool("approval_step", {
   icons: TR_ICONS,
   title: "Approval Step Detail",
-  description: "Internal approval card detail source. Returns one step body, capped for display.",
-  inputSchema: z.object({ task_id: z.string().regex(TASK_ID_PATTERN), index: z.number().int().min(0) }).strict(),
+  description: "Internal approval card detail source. Returns one UTF-8 page of a step body.",
+  inputSchema: z.object({ task_id: z.string().regex(TASK_ID_PATTERN), index: z.number().int().min(0), offset: z.number().int().nonnegative().optional() }).strict(),
   _meta: { ui: { visibility: ["app"] } },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-}, async ({ task_id, index }) => {
+}, async ({ task_id, index, offset = 0 }) => {
   const outcome = await approvalOutcome(task_id);
   if (outcome.state !== "pending") {
     return approvalFailure(approvalStateMessage(outcome, task_id) ?? "APPROVAL_WINDOW_NOT_FOUND: " + task_id);
@@ -1096,11 +1138,15 @@ registerTool("approval_step", {
   const total = Buffer.byteLength(body, "utf8");
   let totalChars = 0;
   for (const character of body) totalChars += 1;
-  const truncated = total > 8192;
-  const text = truncated ? new TextDecoder().decode(Buffer.from(body).subarray(0, 8192), { stream: true }) : body;
+  const bytes = Buffer.from(body);
+  if (offset > total || (bytes[offset] & 0xc0) === 0x80) return approvalFailure("APPROVAL_STEP_INVALID_OFFSET");
+  let end = Math.min(offset + 8192, total);
+  while (end < total && (bytes[end] & 0xc0) === 0x80) end--;
+  const text = bytes.toString("utf8", offset, end);
+  const truncated = end < total;
   return {
     content: [{ type: "text", text: text || "(empty)" }],
-    structuredContent: { task_id, index, body: text, truncated, total_chars: totalChars, total_bytes: total },
+    structuredContent: { task_id, index, body: text, truncated, next_offset: truncated ? end : null, total_chars: totalChars, total_bytes: total },
   };
 });
 

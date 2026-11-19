@@ -7,6 +7,18 @@ Releases use semantic versioning.
 Before 1.0.0, a minor release may change MCP tool inputs and outputs, settings keys, environment variables, or CLI commands without keeping the old form; such changes are listed under Changed or Removed.
 Platform-specific verification stays in the [known limitations](SECURITY.md#known-limitations).
 
+## 0.4.2 - 2026-11-19
+
+### Added
+
+- Added the local HTTP bridge and support for selecting a project directory or omitting the Codex working directory.
+
+### Fixed
+
+- Hardened file access checks, recursive search and multi-file patch recovery.
+- Fixed execution guard recovery, reuse of idle leases across project directories, and approval details for long or multibyte inputs.
+- Windows restart now stops when listener shutdown cannot be verified. The doctor command reports Node.js 22 as the minimum supported version.
+
 ## 0.4.1 - 2026-10-27
 
 ### Added

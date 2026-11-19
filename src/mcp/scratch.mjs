@@ -307,20 +307,19 @@ export async function cleanupScratch({
 
   // The cap applies last, so retention is not shortened just because many tasks failed at
   // once. Protected entries are never part of the cap.
-  let live = candidates.filter(entry => kept.includes(entry.name));
+  const live = candidates.filter(entry => kept.includes(entry.name));
   let bytes = live.reduce((total, entry) => total + entry.size, 0);
   live.sort((left, right) => left.age < right.age ? 1 : left.age > right.age ? -1 : 0);
-  while (live.length > maxEntries || bytes > maxBytes) {
-    const victim = live.shift();
-    if (!victim) break;
+  let remaining = live.length;
+  for (const victim of live) {
+    if (remaining <= maxEntries && bytes <= maxBytes) break;
     try {
       await fsApi.rm(victim.directory, { recursive: true, force: true });
       removed.push(victim.name);
       kept.splice(kept.indexOf(victim.name), 1);
       bytes -= victim.size;
-    } catch {
-      break;
-    }
+      remaining--;
+    } catch { /* Keep the failed entry in the budget and try the next candidate. */ }
   }
 
   return {

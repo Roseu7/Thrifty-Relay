@@ -139,7 +139,7 @@ PIDがなくても、切り離された作業が動き続ける場合があり�
 <a id="windows-process-control"></a>
 ### Windowsのプロセス制御
 
-稼働中のWindowsホストには、保護された`mcp:restart`手順を使ってください。
+稼働中のWindowsホストには、保護された`thriftyrelay mcp restart`手順を使ってください。
 基本のライフサイクルCLIは、一部の書き込みロックの保護を省きます。
 
 次の動作は確認が必要です。

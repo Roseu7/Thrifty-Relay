@@ -107,7 +107,7 @@ export function createTaskManager({ dir, executeStep, textOf, compactText, trunc
             result: { isError: true, content: [{ type: "text", text: String(error) }] },
             summary: step.kind + ": ERROR " + String(error),
             failed: true,
-            execution_unknown: mutates(step),
+            execution_unknown: mutates(step) && error?.execution_unknown !== false,
           };
         }
         const extracted = extractImages(["read", "call"].includes(step.kind) ? executed.result : null, imageBudget);
@@ -120,7 +120,7 @@ export function createTaskManager({ dir, executeStep, textOf, compactText, trunc
         if (step.expose === true && task.mode === "sync") exposedImages.push(...imageBlocks(extracted.images));
         const raw = compactText(textOf(executed.result));
         const status = executed.status || (executed.failed ? "failed" : "succeeded");
-        if (executed.execution_unknown || (step.kind === "code" && executed.failed)) task.execution_unknown = true;
+        if (executed.execution_unknown) task.execution_unknown = true;
         task.steps.push({
           index, kind: step.kind, label: step.label || null, status,
           expose: step.expose === true,

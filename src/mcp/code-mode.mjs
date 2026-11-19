@@ -38,6 +38,7 @@ export async function runCodeMode(code, invokeStep, context = {}) {
   const pending = new Set();
   const output = [];
   let count = 0;
+  let executionUnknown = false;
   let worker;
   const localAbort = new AbortController();
   const signal = context.signal
@@ -81,7 +82,7 @@ export async function runCodeMode(code, invokeStep, context = {}) {
           try {
             const value = JSON.parse(message.json);
             if (typeof value !== "string") throw Error("expected string");
-            if (output.join("").length + value.length > LIMITS.outputChars) {
+            if (output.length >= LIMITS.outputItems || output.join("").length + value.length > LIMITS.outputChars) {
               complete("OUTPUT_LIMIT"); return;
             }
             output.push(value);
@@ -104,10 +105,16 @@ export async function runCodeMode(code, invokeStep, context = {}) {
           .then(() => invokeStep(request, { ...context, signal,
             reason: () => context.signal?.aborted ? (context.reason?.() || "cancelled") : "timed_out" }))
           .then(
-            (value) => ({ ok: !value.failed, summary: value.summary,
-              output: String(value.output ?? "").slice(0, 12000),
-              ...(value.failed ? { error: value.summary + ": " + String(value.output ?? "").slice(0, 900) } : {}) }),
-            (error) => ({ ok: false, error: String(error).slice(0, 1000) }),
+            (value) => {
+              if (value.execution_unknown) executionUnknown = true;
+              return { ok: !value.failed, summary: value.summary,
+                output: String(value.output ?? "").slice(0, 12000),
+                ...(value.failed ? { error: value.summary + ": " + String(value.output ?? "").slice(0, 900) } : {}) };
+            },
+            (error) => {
+              if (!["read", "search"].includes(request?.kind) && error?.execution_unknown !== false) executionUnknown = true;
+              return { ok: false, error: String(error).slice(0, 1000) };
+            },
           )
           .then((value) => {
             if (finished) return;
@@ -124,15 +131,17 @@ export async function runCodeMode(code, invokeStep, context = {}) {
     });
     resolvedStatus = state;
     if (!resolvedStatus && pending.size) resolvedStatus = "UNAWAITED_CALLS";
+    if (!resolvedStatus && executionUnknown) resolvedStatus = "EXECUTION_UNKNOWN";
     if (resolvedStatus) {
       const detail = output.join("\n");
       const sideEffects = count ? "\n" + count + " operation(s) dispatched; inspect state before retrying." : "";
-      return fail(resolvedStatus, detail + sideEffects,
+      return { execution_unknown: executionUnknown || pending.size > 0, ...fail(resolvedStatus, detail + sideEffects,
         resolvedStatus === "CANCELLED" ? "cancelled"
-          : ["TIME_LIMIT", "TIMED_OUT"].includes(resolvedStatus) ? "timed_out" : undefined);
+          : ["TIME_LIMIT", "TIMED_OUT"].includes(resolvedStatus) ? "timed_out" : undefined) };
     }
     return {
       result: { content: [{ type: "text", text: output.join("\n") || "(No text emitted)" }] },
+      execution_unknown: executionUnknown,
       summary: "code: PASS (" + count + " operations)",
       failed: false,
     };

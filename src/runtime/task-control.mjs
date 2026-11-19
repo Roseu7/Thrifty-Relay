@@ -28,9 +28,9 @@ export async function stopTaskRuntime({
   const expected = normalizeExecutablePath(config?.tunnelClientPath, platform);
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const owners = await probeOwner(port, { run, platform }).catch(() => []);
-    if (!owners.length) return { ok: true };
-    for (const pid of owners) {
+    const owners = await probeOwner(port, { run, platform }).catch(() => null);
+    if (owners?.length === 0) return { ok: true };
+    for (const pid of owners ?? []) {
       const rows = await processProbe([pid], true).catch(() => []);
       const root = rows.find(row => row.pid === pid);
       if (!root?.executable) continue;

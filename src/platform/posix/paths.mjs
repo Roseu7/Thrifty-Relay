@@ -4,7 +4,7 @@ import path from "node:path";
 // the POSIX systems this project supports.
 const CONVENTIONS = {
   linux: {
-    configDirectory: (env, home) => env.XDG_CONFIG_HOME || path.posix.join(home, ".config"),
+    configDirectory: (env, home) => path.posix.isAbsolute(env.XDG_CONFIG_HOME || "") ? env.XDG_CONFIG_HOME : path.posix.join(home, ".config"),
     // XDG_STATE_HOME is only honoured when absolute; a relative value is not a location
     // the specification permits us to guess at.
     stateDirectory: (env, home) => {

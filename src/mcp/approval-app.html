@@ -411,17 +411,23 @@
         loaded = true;
         body.textContent = t().loading;
         try {
-          const result = await call("tools/call", {
-            name: "approval_step", arguments: { task_id: item.task_id, index: step.index },
-          });
-          const data = contentOf(result);
-          if (!data || typeof data.body !== "string") throw new Error(textOf(result) || t().failed);
-          if (data.truncated && (!Number.isInteger(data.total_chars) || !Number.isInteger(data.total_bytes))) {
-            throw new Error(t().invalidResponse);
+          const pages = [];
+          let offset = 0;
+          for (;;) {
+            const result = await call("tools/call", {
+              name: "approval_step", arguments: { task_id: item.task_id, index: step.index, offset },
+            });
+            const data = contentOf(result);
+            if (!data || typeof data.body !== "string") throw new Error(textOf(result) || t().failed);
+            if (data.task_id !== item.task_id || data.index !== step.index) throw new Error(t().invalidResponse);
+            pages.push(data.body);
+            if (!data.truncated) break;
+            if (!Number.isSafeInteger(data.next_offset) || data.next_offset <= offset || data.next_offset >= data.total_bytes) {
+              throw new Error(t().invalidResponse);
+            }
+            offset = data.next_offset;
           }
-          body.replaceChildren();
-          body.append(el("pre", "mono", data && typeof data.body === "string" ? data.body : ""));
-          if (data.truncated) body.append(el("p", "hint", t().truncated(data.total_chars, data.total_bytes)));
+          body.replaceChildren(el("pre", "mono", pages.join("")));
         } catch (error) {
           loaded = false;
           body.textContent = String(error && error.message || t().failed);
@@ -583,6 +589,7 @@
   }
 
   window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
     const data = event.data;
     if (!data || data.jsonrpc !== "2.0") return;
     if (data.method === "ui/notifications/tool-input" || data.method === "ui/notifications/tool-input-partial") {

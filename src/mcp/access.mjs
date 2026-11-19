@@ -122,7 +122,7 @@ export function sensitivePaths({ platform = process.platform, env = process.env,
   } else {
     const config = join(home, ".config");
     entries.push(
-      join(config, "google-chrome"), join(config, "mozilla", "firefox"),
+      join(config, "google-chrome"), join(config, "mozilla", "firefox"), join(home, ".mozilla", "firefox"),
       join(config, "microsoft-edge"), join(config, "chromium"),
       join(config, "BraveSoftware", "Brave-Browser"), join(config, "vivaldi"), join(config, "opera"),
     );
@@ -130,8 +130,6 @@ export function sensitivePaths({ platform = process.platform, env = process.env,
   return entries;
 }
 
-// The order is the decision: a protected path stays protected even when it also looks
-// sensitive, so no later check can turn the strictest answer into a weaker one.
 export function classifyPath({
   platform = process.platform,
   env = process.env,
@@ -146,18 +144,16 @@ export function classifyPath({
   if (typeof target !== "string" || !isAbsolute(target)) throw accessError("ACCESS_PATH_NOT_ABSOLUTE");
   if (platform === "win32") assertPlainWindowsPath(target);
 
-  for (const root of [...protectedPaths({ platform, env, home, appDirectory }), ...(policy.protected_paths || []), ...extraProtected]) {
-    if (contains(platform, root, target)) return { kind: "protected", root };
-  }
+  const protectedRoot = [...protectedPaths({ platform, env, home, appDirectory }),
+    ...(policy.protected_paths || []), ...extraProtected].find(root => contains(platform, root, target));
 
   const name = flavour(platform).basename(target);
-  for (const entry of [...sensitivePaths({ platform, env, home }), ...extraSensitive]) {
-    if (isAbsolute(entry)) {
-      if (contains(platform, entry, target)) return { kind: "sensitive", root: entry };
-    } else if (nameMatches(entry, name)) {
-      return { kind: "sensitive", root: entry };
-    }
+  const sensitiveRoot = [...sensitivePaths({ platform, env, home }), ...extraSensitive].find(entry =>
+    isAbsolute(entry) ? contains(platform, entry, target) : nameMatches(entry, name));
+  if (protectedRoot !== undefined) {
+    return { kind: "protected", root: protectedRoot, sensitive: sensitiveRoot !== undefined };
   }
+  if (sensitiveRoot !== undefined) return { kind: "sensitive", root: sensitiveRoot };
 
   // A scratch root is disposable and explicitly registered, so it sits between the lists that
   // always win and the user's workspace. Protected and sensitive paths are decided first: a

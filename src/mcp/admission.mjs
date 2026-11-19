@@ -73,9 +73,16 @@ function refusal(code, detail) {
   return { allowed: false, code, detail };
 }
 
-// The order inside a step is the same as the order between kinds: a protected path stays
-// protected even when it also matches a sensitive pattern, and a write is refused there
-// whatever the tier is.
+function pathRefusal(classification, write, tier, target) {
+  if (write && classification.kind === "protected") return refusal("ADMISSION_PROTECTED_PATH", target);
+  if (tier === "full") return null;
+  if (classification.kind === "sensitive" || classification.sensitive) {
+    return refusal("ADMISSION_APPROVAL_REQUIRED", target);
+  }
+  if (classification.kind === "outside") return refusal("ADMISSION_OUTSIDE_WORKSPACE", target);
+  return null;
+}
+
 export function evaluateStep({
   step,
   policy,
@@ -94,25 +101,10 @@ export function evaluateStep({
   const write = WRITE_KINDS.has(step.kind);
   const decisions = [];
   for (const target of targetsOf(step)) {
-    const kind = classifyPath({ platform, env, home, appDirectory, target, policy });
-    if (kind.kind === "protected") {
-      if (write) return refusal("ADMISSION_PROTECTED_PATH", target);
-      decisions.push({ target, kind: "protected", action: "read" });
-    } else if (kind.kind === "sensitive") {
-      if (tier !== "full") return refusal("ADMISSION_APPROVAL_REQUIRED", target);
-      decisions.push({ target, kind: "sensitive", action: write ? "write" : "read" });
-    } else if (kind.kind === "scratch") {
-      // The registration already consented to this area, so ordinary reads and writes do not
-      // need a window. Privileged kinds were handled above and are unaffected.
-      decisions.push({ target, kind: "scratch", action: write ? "write" : "read" });
-    } else if (kind.kind === "workspace") {
-      decisions.push({ target, kind: "workspace", action: write ? "write" : "read" });
-    } else {
-      // Outside every registered root: allowed only under the tier the registration permits
-      // for full access, which is where the user's approval enters the decision.
-      if (tier !== "full") return refusal("ADMISSION_OUTSIDE_WORKSPACE", target);
-      decisions.push({ target, kind: "outside", action: write ? "write" : "read" });
-    }
+    const classification = classifyPath({ platform, env, home, appDirectory, target, policy });
+    const denied = pathRefusal(classification, write, tier, target);
+    if (denied) return denied;
+    decisions.push({ target, kind: classification.kind, action: write ? "write" : "read" });
   }
   return { allowed: true, tier, enforcement: "policy", decisions };
 }
@@ -207,19 +199,15 @@ export async function evaluateStepResolved({
     let actual;
     try { actual = classifyPath({ platform, env, home, appDirectory, target: resolved, policy }); }
     catch (error) { return refusal(error?.code || "ADMISSION_PATH_UNSUPPORTED", target); }
-    if (actual.kind === "protected") {
-      if (write) return refusal("ADMISSION_PROTECTED_PATH", target);
-    } else if (actual.kind === "sensitive") {
-      if (tier !== "full") return refusal("ADMISSION_APPROVAL_REQUIRED", target);
-    } else if (actual.kind === "outside") {
-      if (tier !== "full") return refusal("ADMISSION_OUTSIDE_WORKSPACE", target);
-    } else if (actual.kind === "scratch") {
+    const denied = pathRefusal(actual, write, tier, target);
+    if (denied) return denied;
+    if (actual.kind === "scratch" && tier !== "full") {
       const foreign = await foreignScratchOwner({ resolved, policy, taskId, platform });
-      if (foreign && tier !== "full") return refusal(foreign.code, foreign.detail);
+      if (foreign) return refusal(foreign.code, foreign.detail);
     }
     decisions.push({
       target, kind: actual.kind, action: write ? "write" : "read",
-      ...(actual.kind !== spelling.kind ? { resolved_target: resolved } : {}),
+      resolved_target: resolved,
     });
   }
   return { ...lexical, decisions };

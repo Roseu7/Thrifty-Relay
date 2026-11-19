@@ -67,6 +67,13 @@ assert.equal(mixed.allowed, false);
 assert.equal(mixed.code, "ADMISSION_PROTECTED_PATH");
 checks.push("protected-paths-are-write-denied");
 
+const protectedSensitive = "C:\\tunnel-client\\id_fixture.txt";
+assert.equal(decide({ kind: "read", path: protectedSensitive }, "standard").code, "ADMISSION_APPROVAL_REQUIRED");
+assert.equal(decide({ kind: "read", path: protectedSensitive }, "full").allowed, true);
+for (const tier of ["standard", "trusted", "full"]) {
+  assert.equal(decide({ kind: "write", path: protectedSensitive }, tier).code, "ADMISSION_PROTECTED_PATH");
+}
+
 // Sensitive paths and paths outside every root both need the tier that a registration can
 // grant, which is where the user's approval enters the decision.
 for (const target of ["C:\\work\\.env", "C:\\Users\\fixture\\.ssh\\id_ed25519", "D:\\other\\notes.txt"]) {

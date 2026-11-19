@@ -63,6 +63,7 @@ const done = (error = null) => {
   const bootstrap = [
     '(() => {',
     'const bridge = globalThis.__hostBridge;',
+    'delete globalThis.__hostBridge;',
     'const tools = Object.create(null);',
     'tools.step = async (step) => {',
     '  const response = JSON.parse(await bridge("call", JSON.stringify(step)));',
@@ -75,7 +76,7 @@ const done = (error = null) => {
     'Object.defineProperties(globalThis, {',
     '  tools: { value: Object.freeze(tools) },',
     '  ALL_TOOLS: { value: Object.freeze(["read","edit","write","run","search","patch","call"]) },',
-    '  text: { value: (value) => bridge("text", JSON.stringify(typeof value === "string" ? value : JSON.stringify(value))) },',
+    '  text: { value: (value) => bridge("text", JSON.stringify(typeof value === "string" ? value : (JSON.stringify(value) ?? String(value)))) },',
     '});',
     '})()'
   ].join('\n');

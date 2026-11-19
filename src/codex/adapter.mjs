@@ -26,7 +26,7 @@ const REQUEST_STATES = new Set(["quota_warning_pending", "reserved", "running", 
   "dispatch_unknown", "execution_unknown", "stopped_effects_unknown", "reviewed_unknown"]);
 const response = (text, isError = false, structuredContent) => ({ content: [{ type: "text", text }],
   ...(isError ? { isError } : {}), ...(structuredContent ? { structuredContent } : {}) });
-function reject(code) { throw Object.assign(new Error(code), { code }); }
+function reject(code, detail) { throw Object.assign(new Error(code), { code, detail }); }
 const approvalAttestation = "ChatGPT-reported user approval; this program cannot cryptographically verify the user's intent.";
 function validQuotaWindows(rows) {
   return Array.isArray(rows) && rows.length === 2 && ["five_hour", "weekly"].every(name =>
@@ -251,7 +251,7 @@ export function createCodexAdapter({ dir, taskId,
     if (!root) reject("CODEX_DISABLED");
     if (!path.isAbsolute(step.cwd) || !path.isAbsolute(root)) reject("CODEX_ABSOLUTE_CWD_REQUIRED");
     const cwd = await fs.realpath(step.cwd).catch(() => reject("CODEX_CWD_NOT_FOUND"));
-    const allowed = await fs.realpath(root).catch(() => reject("CODEX_WORKSPACE_NOT_FOUND"));
+    const allowed = await fs.realpath(root).catch(() => reject("CODEX_WORKSPACE_NOT_FOUND", `the configured workspace does not exist: ${root}`));
     // Temporary work is a second permitted target, not a wider sandbox: the tier still picks
     // the sandbox, and the resolved path must stay inside the configured temporary root.
     const scratchRoot = process.env.THRIFTYRELAY_TEMP_WORKSPACE;
@@ -264,10 +264,14 @@ export function createCodexAdapter({ dir, taskId,
       const relative = path.relative(base, target);
       return relative !== "" && relative !== ".." && !relative.startsWith(".." + path.sep) && !path.isAbsolute(relative);
     };
-    const inWorkspace = cwd.toLowerCase() === allowed.toLowerCase();
+    // A workspace can hold several projects, and the review hashes every file under cwd, so
+    // each task can start in its own project instead of the whole workspace.
+    const inWorkspace = caseFold(cwd) === caseFold(allowed) || inside(allowed, cwd);
     const inScratch = allowedScratch !== null && inside(allowedScratch, cwd);
     if ((!inWorkspace && !inScratch) || cwd === path.parse(cwd).root ||
-        cwd.toLowerCase() === os.homedir().toLowerCase()) reject("CODEX_WORKSPACE_NOT_ALLOWED");
+        caseFold(cwd) === caseFold(os.homedir())) {
+      reject("CODEX_WORKSPACE_NOT_ALLOWED", `cwd must be the configured workspace or inside it: ${root}`);
+    }
     if (!(await fs.stat(cwd)).isDirectory()) reject("CODEX_CWD_NOT_DIRECTORY");
     if (Object.hasOwn(step, "write_scopes")) await validateWriteScopes(cwd, step.write_scopes);
     const home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
@@ -282,25 +286,42 @@ export function createCodexAdapter({ dir, taskId,
       catch { reject("CODEX_CONVERSATION_NOT_OWNED"); }
       // Never upgrade a Phase 1 thread's different permission contract.
       if (record.version !== 2 || record.id !== step.conversation_id || !record.thread_id ||
-          record.cwd.toLowerCase() !== cwd.toLowerCase() || record.readOnly !== false ||
+          typeof record.cwd !== "string" || caseFold(record.cwd) !== caseFold(cwd) || record.readOnly !== false ||
           record.permissions !== step.permissions) reject("CODEX_CONVERSATION_MISMATCH");
       if (record.state !== "idle") reject("CODEX_CONVERSATION_INTERRUPTED_INSPECT_FIRST");
     }
     return { cwd, home, record };
   }
 
+  // A shared directory rather than a per-task one: scratch cleanup deletes task directories on
+  // success, which would discard what Codex produced and strand conversations that continue.
+  async function withDefaultCwd(step) {
+    if (step.cwd) return step;
+    if (step.conversation_id && /^cx_[a-f0-9]{32}$/.test(step.conversation_id)) {
+      try {
+        const record = JSON.parse(await fs.readFile(path.join(store, step.conversation_id + ".json"), "utf8"));
+        if (typeof record.cwd === "string" && record.cwd) return { ...step, cwd: record.cwd };
+      } catch { /* an unknown conversation is refused by ownership checks inside the task */ }
+    }
+    const scratchRoot = process.env.THRIFTYRELAY_TEMP_WORKSPACE;
+    if (!scratchRoot) reject("CODEX_CWD_REQUIRED");
+    const cwd = path.join(scratchRoot, "codex");
+    await fs.mkdir(cwd, { recursive: true });
+    return { ...step, cwd };
+  }
+
   async function submit(args, runTask) {
     try {
       if (args.steps.length !== 1 || args.steps[0].kind !== "codex" || args.execution !== "async") reject("CODEX_REQUIRES_ONE_ASYNC_STEP");
-      // The resolved step is what the task stores and later runs, so the role is fixed here.
-      const step = await applyModelRole(args.steps[0]);
+      // The resolved step is what the task stores and later runs, so the role and cwd are fixed here.
+      const step = await withDefaultCwd(await applyModelRole(args.steps[0]));
       args = { ...args, steps: [step] };
-      // A Codex task already has an explicit cwd and a policy-selected sandbox. Creating a
+      // A Codex task already has a resolved cwd and a policy-selected sandbox. Creating a
       // second per-task scratch directory here would leave the actual work and the cleanup
-      // target in different places, so the caller must name an absolute cwd instead.
+      // target in different places.
       if (args.scratch) reject("CODEX_SCRATCH_UNSUPPORTED");
       const { cwd } = await preflight(step, { conversation: false });
-      const fingerprint = hash(JSON.stringify({ prompt: step.prompt, cwd: cwd.toLowerCase(),
+      const fingerprint = hash(JSON.stringify({ prompt: step.prompt, cwd: caseFold(cwd),
         conversation_id: step.conversation_id || null, permissions: step.permissions,
         model: step.model || null, effort: step.reasoning_effort || null, task_type: step.task_type || "question",
         expected_files: step.expected_files || null, timeout: args.task_timeout_ms ?? 1800000,
@@ -374,7 +395,7 @@ export function createCodexAdapter({ dir, taskId,
         }
       }
       return await reserveAndDispatch(args, step, fingerprint, runTask, { decision, approved: false });
-    } catch (error) { return response(safeCode(error), true); }
+    } catch (error) { return response(error?.detail ? `${safeCode(error)}: ${error.detail}` : safeCode(error), true); }
   }
 
   async function reserveAndDispatch(args, step, fingerprint, runTask,
@@ -557,7 +578,7 @@ export function createCodexAdapter({ dir, taskId,
         answer: cleanCodexText(outcome.answer).slice(0, 8000), truncated: outcome.truncated, usage: outcome.usage,
         ...(outcome.limits ? { limits: outcome.limits } : {}),
         ...(review ? { review } : {}) };
-      while (JSON.stringify(output).length > 10000) {
+      while (output.answer.length && JSON.stringify(output).length > 10000) {
         output.answer = output.answer.slice(0, Math.floor(output.answer.length * 0.8)); output.truncated = true;
       }
       request.state = "completed";

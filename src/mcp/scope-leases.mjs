@@ -169,8 +169,8 @@ function scopeIntersects(left, right) {
   return a.key === b.key;
 }
 
-function looksLikeReparsePoint(stats, file) {
-  return stats.isSymbolicLink() || !resolvesWithoutLink(file);
+async function looksLikeReparsePoint(stats, file) {
+  return stats.isSymbolicLink() || !(await resolvesWithoutLink(file));
 }
 
 async function lstatOrNull(file) {
@@ -270,10 +270,11 @@ function validateControl(record) {
   return record;
 }
 
-function validateRegistry(record, control, workspace) {
+function validateRegistry(record, control, workspace, allowIdleWorkspaceChange = false) {
+  const idle = Array.isArray(record?.leases) && record.leases.length === 0 && record.bridge == null;
   if (!isPlainObject(record) || record.version !== REGISTRY_VERSION ||
       record.namespace !== control.namespace || typeof record.workspace !== "string" ||
-      !path.isAbsolute(record.workspace) || !samePath(record.workspace, workspace) ||
+      !path.isAbsolute(record.workspace) || (!(allowIdleWorkspaceChange && idle) && !samePath(record.workspace, workspace)) ||
       !Array.isArray(record.leases) || record.leases.length > MAX_CODEX_AGENTS) {
     fail("REMOTE_REGISTRY_UNAVAILABLE");
   }
@@ -586,7 +587,7 @@ async function loadState(store, workspace, initialize) {
     if (!initialize) fail("REMOTE_REGISTRY_UNAVAILABLE");
     await writeExclusive(registryFile, { version: REGISTRY_VERSION, namespace: control.namespace, workspace, bridge: null, leases: [] });
   }
-  const registry = await readJsonRecord(registryFile, record => validateRegistry(record, control, workspace));
+  const registry = await readJsonRecord(registryFile, record => validateRegistry(record, control, workspace, initialize));
   return { control, registry, registryFile };
 }
 
@@ -671,7 +672,7 @@ async function inspectState(store, workspace, maxLeases) {
   }
   if (!controlStat || !registryStat) fail("REMOTE_REGISTRY_UNAVAILABLE");
   const control = await readJsonRecord(path.join(store, "coordination.json"), validateControl);
-  const registry = await readJsonRecord(path.join(store, "leases.json"), record => validateRegistry(record, control, workspace));
+  const registry = await readJsonRecord(path.join(store, "leases.json"), record => validateRegistry(record, control, workspace, true));
   if (registry.leases.length) {
     assertBridgeMatches(active, registry, control, workspace);
     return snapshotSummary(registry, { ...legacy, active: false }, admissionLocked, maxLeases, true);
@@ -863,6 +864,7 @@ export function createScopedLeaseRegistry({ dir, workspace, configFile = getConf
       }
       if (registry.leases.length >= maxLeases) fail("REMOTE_LEASE_LIMIT");
       if (!registry.leases.length) {
+        registry.workspace = context.workspace;
         registry.bridge = await createBridge(context.store, control, context.workspace);
       }
 

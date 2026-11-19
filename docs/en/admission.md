@@ -109,7 +109,9 @@ A registration opts in with an optional `scratch_roots` array of absolute paths:
 ~~~
 
 Classification order is protected, sensitive, scratch, workspace, outside.
-A name such as `.env` inside a scratch root stays sensitive, and a protected path stays protected.
+A sensitive file such as `.env` needs full access for reads, including inside protected paths and scratch roots. Protected paths refuse direct writes at every tier.
+With a registered policy, standard and trusted searches check read admission for each candidate before searching its contents.
+These searches use the supplied file globs and hidden-file option. They skip implicit ignore files and global ripgrep configuration, which can contain data outside the read scope.
 
 Ordinary `read`, `write`, `edit`, and `patch` steps in a registered scratch root need no approval window.
 `run`, `code`/`call`, and Codex steps still require their existing tier, and a scratch path grants no full access.
@@ -137,7 +139,7 @@ Full tier retains full-access behavior.
 
 Codex accepts an absolute `cwd` in a subdirectory of the configured scratch root, not the root itself.
 Its policy-selected sandbox is unchanged.
-Codex rejects `scratch: true` with `CODEX_SCRATCH_UNSUPPORTED`; use `cwd` so execution and cleanup do not refer to different directories.
+Codex rejects `scratch: true` with `CODEX_SCRATCH_UNSUPPORTED`; omit `cwd` or name one so execution and cleanup do not refer to different directories.
 
 ### Scratch retention
 

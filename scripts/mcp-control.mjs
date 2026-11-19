@@ -17,6 +17,7 @@ const TASK_PATH = "\\";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const ENTRYPOINT = path.join(ROOT, "index.mjs");
 const COMMANDER_ENTRYPOINT = path.join(ROOT, "node_modules", "@wonderwhy-er", "desktop-commander", "dist", "index.js");
+const BRIDGE_ENTRYPOINT = path.join(ROOT, "scripts", "http-bridge.mjs");
 const NODE_EXECUTABLE = process.execPath;
 const LAUNCHER = path.join(process.env.LOCALAPPDATA || "", "ThriftyRelay", "Start-ThriftyRelay.ps1");
 async function waitForNextPoll(now, sleep, intervalMs, pollStarted) {
@@ -54,6 +55,29 @@ async function invokePowerShell(script, code, session) {
   } catch {
     throw Object.assign(new Error(), { code });
   }
+}
+
+// The HTTP bridge runs its own MCP and Desktop Commander, which are not this task's to manage.
+// The match is exact so that naming the bridge in other arguments cannot hide a process.
+// Expects $all and $nodeExecutable; leaves the excluded process IDs in $bridgeTree.
+function bridgeTreeScript() {
+  return [
+    "$bridgeEntrypoint = " + psLiteral(BRIDGE_ENTRYPOINT),
+    "$bridgeNodePattern = '(?:\"' + [regex]::Escape($nodeExecutable) + '\"|' + [regex]::Escape($nodeExecutable) + '|\"?node(?:\\.exe)?\"?)'",
+    "$bridgeCommandPattern = '(?i)^\\s*' + $bridgeNodePattern + '\\s+\"?' + [regex]::Escape($bridgeEntrypoint) + '\"?\\s*$'",
+    "$bridgeTree = New-Object 'System.Collections.Generic.HashSet[int]'",
+    "$bridgeById = @{}",
+    "foreach ($item in $all) { $bridgeById[[int]$item.ProcessId] = $item }",
+    "foreach ($item in $all) { if ($item.Name -ieq 'node.exe' -and $item.ExecutablePath -ieq $nodeExecutable -and ([string]$item.CommandLine).Replace('/', '\\') -match $bridgeCommandPattern) { [void]$bridgeTree.Add([int]$item.ProcessId) } }",
+    "for ($depth = 0; $depth -lt 32 -and $bridgeTree.Count -gt 0; $depth++) {",
+    "  $added = $false",
+    "  foreach ($item in $all) {",
+    "    $parent = $bridgeById[[int]$item.ParentProcessId]",
+    "    if ($parent -and $parent.CreationDate -and $item.CreationDate -and $bridgeTree.Contains([int]$item.ParentProcessId) -and $item.CreationDate.ToUniversalTime() -ge $parent.CreationDate.ToUniversalTime() -and $bridgeTree.Add([int]$item.ProcessId)) { $added = $true }",
+    "  }",
+    "  if (!$added) { break }",
+    "}",
+  ];
 }
 
 export function readStateScript() {
@@ -108,8 +132,10 @@ export function readStateScript() {
     "$nodeExePattern = '(?:\"' + [regex]::Escape($nodeExecutable) + '\"|' + [regex]::Escape($nodeExecutable) + '|\"?node(?:\\.exe)?\"?)'",
     "$nodeCommandPattern = '(?i)^\\s*' + $nodeExePattern + '\\s+\"?' + [regex]::Escape($entrypoint.Replace('/', '\\')) + '\"?\\s*$'",
     "$commanderCommandPattern = '(?i)^\\s*' + $nodeExePattern + '\\s+\"?' + [regex]::Escape($commanderEntrypoint.Replace('/', '\\')) + '\"?\\s*$'",
+    ...bridgeTreeScript(),
     "$classified = @{}",
     "foreach ($item in $all) {",
+    "  if ($bridgeTree.Contains([int]$item.ProcessId)) { continue }",
     "  $command = [string]$item.CommandLine",
     "  $normalized = $command.Replace('/', '\\')",
     "  $exe = [string]$item.ExecutablePath",
@@ -165,7 +191,8 @@ export function readStateScript() {
     "}",
     "$listenerQueryValid = $true",
     "$listeners = @()",
-    "try { $listeners = @(Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ pid = [int]$_.OwningProcess; address = [string]$_.LocalAddress } }) } catch { $listenerQueryValid = $false }",
+    // Windows can report a live listener with State 0, which -State Listen and netstat both omit.
+    "try { $listeners = @(Get-NetTCPConnection -LocalPort 8080 -ErrorAction SilentlyContinue | Where-Object { $_.CimInstanceProperties['State'].Value -in 0, 2 } | ForEach-Object { [pscustomobject]@{ pid = [int]$_.OwningProcess; address = [string]$_.LocalAddress } }) } catch { $listenerQueryValid = $false }",
     "[pscustomobject]@{ task = $taskInfo; processes = $processes; listeners = $listeners; listenerQueryValid = $listenerQueryValid } | ConvertTo-Json -Depth 6 -Compress",
   ].join("\n");
 }
@@ -535,7 +562,7 @@ async function waitForCleanReady(driver, {
   return { error: "MCP_TASK_STOP_TIMEOUT", lastCode, ...details };
 }
 
-function orphanStopScript(taskName, processes) {
+export function orphanStopScript(taskName, processes) {
   const expected = processes.map(process => ({
     role: process.desktopCommander ? "desktopCommander" : process.mcp ? "mcp" : "tunnel",
     pid: process.pid,
@@ -568,18 +595,19 @@ function orphanStopScript(taskName, processes) {
     "$tunnelMatch = [regex]::Match($launcherText, '(?im)^\\s*\\$tunnel\\s*=\\s*\"([^\"]+)\"\\s*$')",
     "if (!$tunnelMatch.Success) { throw 'MCP_LAUNCHER_CONFIGURATION_INVALID' }",
     "$tunnelPath = [IO.Path]::GetFullPath($tunnelMatch.Groups[1].Value)",
-    "$listeners = @(Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction Stop)",
+    "$listeners = @(Get-NetTCPConnection -LocalPort 8080 -ErrorAction Stop | Where-Object { $_.CimInstanceProperties['State'].Value -in 0, 2 })",
     "$tunnelRows = @($expected | Where-Object { $_.role -eq 'tunnel' })",
     "$mcpRows = @($expected | Where-Object { $_.role -eq 'mcp' })",
     "$commanderRows = @($expected | Where-Object { $_.role -eq 'desktopCommander' })",
     "if ($expected.Count -ne 3 -or $tunnelRows.Count -ne 1 -or $mcpRows.Count -ne 1 -or $commanderRows.Count -ne 1) { throw 'MCP_ORPHAN_PROCESS_SET_INVALID' }",
     "if ($listeners.Count -eq 0 -or [int]$mcpRows[0].parentPid -ne [int]$tunnelRows[0].pid -or [int]$commanderRows[0].parentPid -ne [int]$mcpRows[0].pid -or @($listeners | Where-Object { [int]$_.OwningProcess -ne [int]$tunnelRows[0].pid }).Count -gt 0) { throw 'MCP_ORPHAN_OWNER_CHANGED' }",
     "$all = @(Get-CimInstance Win32_Process -ErrorAction Stop)",
+    ...bridgeTreeScript(),
     "$launcherPresent = @($all | Where-Object { $_.Name -ieq 'powershell.exe' -and ([string]$_.CommandLine).Replace('/', '\\') -match $launcherInvocationPattern })",
     "if ($launcherPresent.Count -gt 0) { throw 'MCP_ORPHAN_LAUNCHER_PRESENT' }",
     "$tunnelCandidates = @($all | Where-Object { $_.Name -ieq [IO.Path]::GetFileName($tunnelPath) })",
-    "$mcpCandidates = @($all | Where-Object { $_.Name -ieq 'node.exe' -and ([string]$_.CommandLine).Replace('/', '\\').IndexOf($entrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0 })",
-    "$commanderCandidates = @($all | Where-Object { $_.Name -ieq 'node.exe' -and ([string]$_.CommandLine).Replace('/', '\\').IndexOf($commanderEntrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0 })",
+    "$mcpCandidates = @($all | Where-Object { !$bridgeTree.Contains([int]$_.ProcessId) -and $_.Name -ieq 'node.exe' -and ([string]$_.CommandLine).Replace('/', '\\').IndexOf($entrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0 })",
+    "$commanderCandidates = @($all | Where-Object { !$bridgeTree.Contains([int]$_.ProcessId) -and $_.Name -ieq 'node.exe' -and ([string]$_.CommandLine).Replace('/', '\\').IndexOf($commanderEntrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0 })",
     "if ($tunnelCandidates.Count -ne 1 -or $mcpCandidates.Count -ne 1 -or $commanderCandidates.Count -ne 1 -or [string]$tunnelCandidates[0].ExecutablePath -ine [string]$tunnelRows[0].executablePath -or [string]$tunnelRows[0].executablePath -ine $tunnelPath) { throw 'MCP_ORPHAN_OWNER_CHANGED' }",
     "if (@($all | Where-Object { [int]$_.ProcessId -eq [int]$tunnelRows[0].parentPid }).Count -gt 0) { throw 'MCP_ORPHAN_PARENT_PRESENT' }",
     "$handles = @{}",

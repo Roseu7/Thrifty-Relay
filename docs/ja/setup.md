@@ -86,7 +86,7 @@ CIはChatGPTに接続せず、実際のモデルも使いません。
 <a id="windows-setup"></a>
 ## Windowsでのセットアップ
 
-このチェックアウトから実行します。
+Codexに作業させたいディレクトリで実行します。
 
 ~~~powershell
 thriftyrelay setup
@@ -179,7 +179,7 @@ macOSのキーチェーンへの書き込みでは、`security`コマンドの�
 
 日常のコマンドとOSごとの動作は、[運用のコマンド表](operations.md#daily-lifecycle)を使ってください。
 `--foreground`を受け付けるのはPOSIXの`start`と`restart`だけです。
-稼働中のWindows MCPには[Windows MCPの制御](operations.md#windows-mcp-control)を使い、書き込みロックを保護した`mcp:restart`で再起動します。
+稼働中のWindows MCPには[Windows MCPの制御](operations.md#windows-mcp-control)を使い、書き込みロックを保護した`thriftyrelay mcp restart`で再起動します。
 
 <a id="chatgpt-connection"></a>
 ## ChatGPTへの接続
@@ -317,9 +317,10 @@ setupは、既存の祖先にあるリンクと未作成の末尾部分を含め
 3. 別の場所を指定する場合は絶対パスを使います。
    絶対パスには通常の受付チェックが適用されます。
 
-Codexでは、次のどちらかを絶対パスの`cwd`で指定します。
+Codexでは、`cwd`を省略すると`<tempWorkspace>/codex`で実行します。
+別の場所では、次のどちらかを絶対パスの`cwd`で指定します。
 
-- 設定した作業ディレクトリの実パスそのもの
+- 設定した作業ディレクトリの実パス、またはその配下
 - 一時ルートのサブディレクトリ
 
 Codexは`scratch: true`を拒否します。
@@ -351,7 +352,7 @@ doctorは次の確認結果を返します。
 
 | ID | 確認する内容 | 代表的なコード |
 | --- | --- | --- |
-| `environment` | Nodeのバージョン、インストール済みのCodex SDK、プラットフォームのネイティブバイナリ。 | `ENV_READY`、`ENV_POSIX_READY`、`ENV_NODE_RECOMMENDED`、`ENV_SDK_MISSING`、`ENV_NATIVE_BINARY_MISSING` |
+| `environment` | Nodeのバージョン、インストール済みのCodex SDK、プラットフォームのネイティブバイナリ。 | `ENV_READY`、`ENV_POSIX_READY`、`ENV_NODE_UNSUPPORTED`、`ENV_SDK_MISSING`、`ENV_NATIVE_BINARY_MISSING` |
 | `config` | 読み取り可能なJSON、対応するプラットフォームのモード、絶対パスの作業ディレクトリ。 | `CONFIG_READY`、`CONFIG_NOT_INSTALLED`、`CONFIG_INVALID`、`CONFIG_MODE_INVALID`、`CONFIG_INCOMPLETE` |
 | `credentials` | 選択した環境またはOSの資格情報の供給元がトンネル用APIキーを渡せるか。 | `CREDENTIAL_REGISTERED`、`CREDENTIAL_UNCONFIGURED`、`CREDENTIAL_BACKEND_ERROR` |
 | `startup` | Windowsのタスク定義、または選択したフォアグラウンド/マニュアルモード。 | `STARTUP_TASK_REGISTERED`、`STARTUP_TASK_INVALID`、`STARTUP_FOREGROUND_CONFIGURED`、`STARTUP_MANUAL` |

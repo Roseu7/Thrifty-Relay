@@ -25,6 +25,9 @@ export async function ownerIdentity() {
     const row = rows.find(item => item.pid === process.pid);
     if (!row?.started_at) guardError("REMOTE_PROCESS_EVIDENCE_UNAVAILABLE");
     return row;
+  }).catch(error => {
+    owner = undefined;
+    throw error;
   });
   return owner;
 }

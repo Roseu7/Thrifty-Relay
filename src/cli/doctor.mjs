@@ -15,7 +15,6 @@ const MESSAGE_KEYS = {
   ENV_NODE_UNSUPPORTED: "doctor.environment.nodeUnsupported",
   ENV_SDK_MISSING: "doctor.environment.sdkMissing",
   ENV_NATIVE_BINARY_MISSING: "doctor.environment.binaryMissing",
-  ENV_NODE_RECOMMENDED: "doctor.environment.nodeRecommended",
   ENV_READY: "doctor.environment.ready",
   ENV_POSIX_READY: "doctor.environment.posixReady",
   CONFIG_NOT_INSTALLED: "doctor.config.notInstalled",
@@ -149,10 +148,9 @@ async function inspectEnvironment({ platform, arch = process.arch, nodeVersion =
     sdkResolved: runtime.sdkResolved === true,
     nativeBinaryAvailable: runtime.nativeBinaryAvailable === true,
   };
-  if (nodeMajor < 18) return check("environment", "FAIL", "ENV_NODE_UNSUPPORTED", evidence);
+  if (nodeMajor < 22) return check("environment", "FAIL", "ENV_NODE_UNSUPPORTED", evidence);
   if (!evidence.sdkResolved) return check("environment", "FAIL", "ENV_SDK_MISSING", evidence);
   if (!evidence.nativeBinaryAvailable) return check("environment", "FAIL", "ENV_NATIVE_BINARY_MISSING", evidence);
-  if (nodeMajor < 22) return check("environment", "WARN", "ENV_NODE_RECOMMENDED", evidence);
   return check("environment", "PASS", platform === "win32" ? "ENV_READY" : "ENV_POSIX_READY", evidence);
 }
 
