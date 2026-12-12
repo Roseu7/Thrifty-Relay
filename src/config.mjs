@@ -19,6 +19,25 @@ export const CODEX_MODEL_OPTIONS = Object.freeze([
   "gpt-6.1-terra/high",
   "gpt-6.1-terra/xhigh",
   "gpt-6.1-terra/max",
+  "gpt-6.2-sol/low",
+  "gpt-6.2-sol/medium",
+  "gpt-6.2-sol/high",
+  "gpt-6.2-sol/xhigh",
+  "gpt-6.2-sol/max",
+  "gpt-6.2-sol/ultra",
+  "gpt-6.2-astra/low",
+  "gpt-6.2-astra/medium",
+  "gpt-6.2-astra/high",
+  "gpt-6.2-astra/xhigh",
+  "gpt-6.2-astra/max",
+  "gpt-6.2-astra/ultra",
+  "gpt-6.3-astra/low",
+  "gpt-6.3-astra/medium",
+  "gpt-6.3-astra/high",
+  "gpt-6.3-astra/xhigh",
+  "gpt-6.3-astra/max",
+  "gpt-6.3-astra/ultra",
+  "gpt-6.3-astra/persistent",
 ]);
 export const UPPER_MODEL_OPTIONS = Object.freeze(["disabled", ...CODEX_MODEL_OPTIONS]);
 export const REVIEW_POLICY_OPTIONS = Object.freeze(["conditional", "always", "manual"]);
@@ -26,8 +45,8 @@ export const QUOTA_LIMIT_ACTION_OPTIONS = Object.freeze(["warn", "block"]);
 const QUOTA_LIMIT_PERCENT_FIELDS = Object.freeze(["fiveHourLimitPercent", "weeklyLimitPercent"]);
 export const DEFAULT_SETTINGS = Object.freeze({
   language: "en",
-  baseModel: "gpt-6-luna/max",
-  upperModel: "gpt-6.1-sol/medium",
+  baseModel: "gpt-6.1-terra/xhigh",
+  upperModel: "gpt-6.3-astra/medium",
   maxCodexAgents: DEFAULT_MAX_CODEX_AGENTS,
   reviewPolicy: "conditional",
   fiveHourLimitPercent: 10,

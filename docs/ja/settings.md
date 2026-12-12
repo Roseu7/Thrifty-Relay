@@ -16,8 +16,8 @@ setupも同じファイルに`tempWorkspace`を保存しますが、設定UIで�
 | フィールド | 指定できる値 | デフォルトまたは初期の動作 |
 | --- | --- | --- |
 | `language` | `ja`、`en` | 未設定時はOSロケールを使い、解決できない場合は `en` です。 |
-| `baseModel` | 下の表にあるモデルと推論の強さの組 | `gpt-6-luna/max` |
-| `upperModel` | 対応する組、または `disabled` | `gpt-6.1-sol/medium` |
+| `baseModel` | 下の表にあるモデルと推論の強さの組 | `gpt-6.1-terra/xhigh` |
+| `upperModel` | 対応する組、または `disabled` | `gpt-6.3-astra/medium` |
 | `maxCodexAgents` | 1〜5の整数 | 3 |
 | `reviewPolicy` | `conditional`、`always`、`manual` | `conditional` |
 | `fiveHourLimitPercent` | 0〜100の整数 | 10 |
@@ -32,6 +32,9 @@ setupも同じファイルに`tempWorkspace`を保存しますが、設定UIで�
 | `gpt-6-luna` | `medium`、`high`、`max` |
 | `gpt-6.1-sol` | `medium`、`high` |
 | `gpt-6.1-terra` | `medium`、`high`、`xhigh`、`max` |
+| `gpt-6.2-sol` | `low`、`medium`、`high`、`xhigh`、`max`、`ultra` |
+| `gpt-6.2-astra` | `low`、`medium`、`high`、`xhigh`、`max`、`ultra` |
+| `gpt-6.3-astra` | `low`、`medium`、`high`、`xhigh`、`max`、`ultra`、`persistent` |
 
 古い設定ファイルに項目がない場合はデフォルトが使われ、読み取り時にファイルは書き換えられません。
 上位モデルのデフォルトが変わっても、明示的に保存された `gpt-6.1-sol/high` は選ばれたままです。

@@ -14,8 +14,8 @@ ThriftyRelayのソースには[MIT License](../../LICENSE)が適用されます�
 | --- | --- | --- |
 | `@jitl/quickjs-wasmfile-release-sync` | `0.32.0` | MIT |
 | `@modelcontextprotocol/sdk` | `1.32.2` | MIT |
-| `@openai/codex-sdk` | `0.162.1` | Apache-2.0 |
-| `@wonderwhy-er/desktop-commander` | `0.2.52` | MIT |
+| `@openai/codex-sdk` | `0.177.3` | Apache-2.0 |
+| `@wonderwhy-er/desktop-commander` | `0.3.6` | MIT |
 | `quickjs-emscripten-core` | `0.32.0` | MIT |
 | `zod` | `4.6.7` | MIT |
 
@@ -23,8 +23,8 @@ ThriftyRelayのソースには[MIT License](../../LICENSE)が適用されます�
 
 | パッケージ | 解決済みバージョン | ライセンス |
 | --- | --- | --- |
-| `@modelcontextprotocol/ext-apps` | `1.7.5` | MIT |
-| `esbuild` | `0.25.12` | MIT |
+| `@modelcontextprotocol/ext-apps` | `2.0.4` | MIT |
+| `esbuild` | `0.28.2` | MIT |
 
 開発用の依存関係も、生成した配布物へコードが含まれる場合があります。
 設定画面のビルドは、`ui/settings.mjs`とその読み込み先を`src/mcp/settings-app.html`へまとめます。

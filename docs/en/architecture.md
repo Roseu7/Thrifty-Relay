@@ -116,7 +116,7 @@ The [settings reference](settings.md) lists the supported model and effort pairs
 A new request without a role uses the base model; a continuation without one keeps the conversation's last successful model and effort, and a role on a continuation switches it with the same `conversation_id`.
 A failed change does not switch to another model.
 
-The current dependency is Codex SDK 0.162.1.
+The current dependency is Codex SDK 0.177.3.
 Conversation records use version 2 and request records use version 3.
 A request record in any other format is refused with `CODEX_REQUEST_RECORD_INVALID` and never re-executed.
 The fingerprint includes the resolved model and effort and any explicit `write_scopes`.

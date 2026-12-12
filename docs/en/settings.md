@@ -14,8 +14,8 @@ Definitions are in [src/config.mjs](../../src/config.mjs) and [src/cli/settings.
 | Field | Allowed values | Default or initial behavior |
 | --- | --- | --- |
 | `language` | `ja`, `en` | Use the OS locale when absent, then `en`. |
-| `baseModel` | A model/effort pair from the table below | `gpt-6-luna/max` |
-| `upperModel` | A supported pair or `disabled` | `gpt-6.1-sol/medium` |
+| `baseModel` | A model/effort pair from the table below | `gpt-6.1-terra/xhigh` |
+| `upperModel` | A supported pair or `disabled` | `gpt-6.3-astra/medium` |
 | `maxCodexAgents` | Integer 1–5 | 3 |
 | `reviewPolicy` | `conditional`, `always`, `manual` | `conditional` |
 | `fiveHourLimitPercent` | Integer 0–100 | 10 |
@@ -30,6 +30,9 @@ Supported model and effort pairs:
 | `gpt-6-luna` | `medium`, `high`, `max` |
 | `gpt-6.1-sol` | `medium`, `high` |
 | `gpt-6.1-terra` | `medium`, `high`, `xhigh`, `max` |
+| `gpt-6.2-sol` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
+| `gpt-6.2-astra` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
+| `gpt-6.3-astra` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent` |
 
 Missing fields in older config files receive defaults, and reading does not rewrite the file.
 An explicitly saved `gpt-6.1-sol/high` stays selected when the upper-model default changes.

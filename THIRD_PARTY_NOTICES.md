@@ -14,8 +14,8 @@ The corresponding license texts are included in the installed packages.
 | --- | --- | --- |
 | `@jitl/quickjs-wasmfile-release-sync` | `0.32.0` | MIT |
 | `@modelcontextprotocol/sdk` | `1.32.2` | MIT |
-| `@openai/codex-sdk` | `0.162.1` | Apache-2.0 |
-| `@wonderwhy-er/desktop-commander` | `0.2.52` | MIT |
+| `@openai/codex-sdk` | `0.177.3` | Apache-2.0 |
+| `@wonderwhy-er/desktop-commander` | `0.3.6` | MIT |
 | `quickjs-emscripten-core` | `0.32.0` | MIT |
 | `zod` | `4.6.7` | MIT |
 
@@ -23,8 +23,8 @@ The corresponding license texts are included in the installed packages.
 
 | Package | Locked version | License |
 | --- | --- | --- |
-| `@modelcontextprotocol/ext-apps` | `1.7.5` | MIT |
-| `esbuild` | `0.25.12` | MIT |
+| `@modelcontextprotocol/ext-apps` | `2.0.4` | MIT |
+| `esbuild` | `0.28.2` | MIT |
 
 A development dependency can still contribute code to a shipped artifact.
 In particular, the settings UI build bundles `ui/settings.mjs` and its imports into `src/mcp/settings-app.html`.

@@ -45,18 +45,22 @@ async function fixture(name) {
 try {
   const f = await fixture("selection");
   const legacy = await f.run(f.args());
-  assert.equal(legacy.output.model, "gpt-6-luna"); assert.equal(legacy.output.reasoning_effort, "max");
+  assert.equal(legacy.output.model, "gpt-6.1-terra"); assert.equal(legacy.output.reasoning_effort, "xhigh");
 
   // ChatGPT names a role; the saved settings at submission time decide the model and effort.
   const roles = await fixture("roles");
   const rolesConfig = path.join(roles.dir, "fixture-config.json");
   const upper = await roles.run(roles.args({ model_role: "upper" }));
-  assert.equal(upper.output.model, "gpt-6.1-sol"); assert.equal(upper.output.reasoning_effort, "medium");
+  assert.equal(upper.output.model, "gpt-6.3-astra"); assert.equal(upper.output.reasoning_effort, "medium");
   await fs.writeFile(rolesConfig, JSON.stringify({ baseModel: "gpt-6-luna/high", upperModel: "disabled" }));
   const changedBase = await roles.run(roles.args({ model_role: "base" }));
   assert.equal(changedBase.output.model, "gpt-6-luna"); assert.equal(changedBase.output.reasoning_effort, "high");
   const disabled = await roles.adapter.submit(roles.args({ model_role: "upper" }), () => { throw new Error("must never dispatch"); });
   assert.match(text(disabled), /CODEX_UPPER_MODEL_DISABLED/);
+  await fs.writeFile(rolesConfig, JSON.stringify({ baseModel: "gpt-6.2-sol/low", upperModel: "gpt-6.3-astra/persistent" }));
+  const astra = await roles.run(roles.args({ model_role: "upper" }));
+  assert.equal(astra.output.model, "gpt-6.3-astra");
+  assert.equal(astra.output.reasoning_effort, "persistent");
   checks.push("upper_role_uses_upper_setting", "base_role_follows_saved_settings", "disabled_upper_role_refused");
   process.env.THRIFTYRELAY_CODEX_WORKSPACE = f.cwd;
   const lunaArgs = f.args({ model: "gpt-6-luna" }); const luna = await f.run(lunaArgs);
@@ -66,7 +70,7 @@ try {
   const inherited = await f.run(inheritedArgs); assert.equal(inherited.output.model, "gpt-6-luna");
   const switched = await f.run(f.args({ conversation_id: luna.output.conversation_id, model: "gpt-6.1-sol" }));
   assert.equal(switched.output.reasoning_effort, "medium"); assert.equal(switched.output.conversation_id, luna.output.conversation_id);
-  const invalidEffort=await f.adapter.submit(f.args({conversation_id:luna.output.conversation_id,reasoning_effort:"low"}), f.manager.run);
+  const invalidEffort=await f.adapter.submit(f.args({conversation_id:luna.output.conversation_id,reasoning_effort:"unknown"}), f.manager.run);
   assert.match(text(invalidEffort), /CODEX_REASONING_UNSUPPORTED/);
   assert.equal(JSON.parse(await fs.readFile(path.join(f.dir,"codex",luna.output.conversation_id+".json"))).state,"idle");
   assert.equal(idOf(await f.adapter.submit(inheritedArgs, f.manager.run)), inherited.id);

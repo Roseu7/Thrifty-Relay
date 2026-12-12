@@ -8,6 +8,12 @@
 その場合はChangedかRemovedに記載します。
 OSごとの確認状況は[既知の制限](security.md#既知の制限)にあります。
 
+## Unreleased
+
+### Changed
+
+- `baseModel`の既定値を`gpt-6.1-terra/xhigh`に、`upperModel`の既定値を`gpt-6.3-astra/medium`に変更しました。保存済みの設定がある項目では、その値を引き続き使います。
+
 ## 0.4.2 - 2026-11-19
 
 ### 追加

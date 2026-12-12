@@ -137,6 +137,9 @@ export function publicSettingsPayload(settings, language = settings.language) {
 }
 
 function optionLabel(field, value, language) {
+  if (field === "baseModel" || (field === "upperModel" && value !== "disabled")) {
+    return value.replace("/", " · ");
+  }
   if (field === "maxCodexAgents") {
     return translate(language, "settings.choice.maxCodexAgents", { value });
   }

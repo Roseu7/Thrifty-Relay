@@ -7,6 +7,12 @@ Releases use semantic versioning.
 Before 1.0.0, a minor release may change MCP tool inputs and outputs, settings keys, environment variables, or CLI commands without keeping the old form; such changes are listed under Changed or Removed.
 Platform-specific verification stays in the [known limitations](SECURITY.md#known-limitations).
 
+## Unreleased
+
+### Changed
+
+- The defaults for `baseModel` and `upperModel` are now `gpt-6.1-terra/xhigh` and `gpt-6.3-astra/medium`, respectively. Saved settings take precedence.
+
 ## 0.4.2 - 2026-11-19
 
 ### Added
