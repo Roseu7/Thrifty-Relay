@@ -12,6 +12,9 @@ OSごとの確認状況は[既知の制限](security.md#既知の制限)にあ�
 
 ### Changed
 
+- ローカル操作をMCP本体に移し、Desktop Commanderの別プロセスを廃止しました。公開ツール10個の名前は維持しています。[運用上の制限](operations.md#local-operations)も確認してください。
+- テキスト末尾の改行を最終行の一部として数えます。検索では、上限を超える閲覧可能な結果があるときだけ、打ち切りを表示します。
+- `call`からDesktop Commander固有の`set_config_value`、`get_usage_stats`、`get_recent_tool_calls`、`give_feedback_to_desktop_commander`を削除しました。
 - `baseModel`の既定値を`gpt-6.1-terra/xhigh`に、`upperModel`の既定値を`gpt-6.3-astra/medium`に変更しました。保存済みの設定がある項目では、その値を引き続き使います。
 
 ## 0.4.2 - 2026-11-19

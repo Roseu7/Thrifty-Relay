@@ -92,15 +92,14 @@ PCへのフルアクセスを持つプログラムは、これらを迂回でき
 
 ツール呼び出しごとに、配列の要素とオブジェクトの項目を、入れ子も含めて合計10,000個まで受け付けます。
 MCP SDKがツールのスキーマを検証する前に、この上限を確認します。
-Desktop Commanderは引き続きZod 3を使っており、[GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5)の影響が残ります。
-入力上限でコレクションの検証量を制限していますが、依存関係の監査では元の問題が報告されます。
 
-<a id="desktop-commander-network-requests"></a>
-### Desktop Commanderの通信
+<a id="local-operations"></a>
+### ローカル操作
 
-ThriftyRelayは、Desktop Commanderを`DESKTOP_COMMANDER_DISABLE_TELEMETRY=1`を付けて起動し、利用状況のテレメトリーを止めています。
-ただし、Desktop Commanderは起動時と動作中に定期的に、`desktopcommander.app`から機能フラグを取得します。
-この通信は、テレメトリーの設定では止まりません。
+ファイル操作とコマンドの受付はThriftyRelay本体で行います。Desktop Commanderのサーバーは起動せず、機能フラグの定期取得も行いません。
+既存の`~/.claude-server-commander/config.json`があれば、`allowedDirectories`、`blockedCommands`、`defaultShell`、`fileReadLineLimit`を読み取ります。ThriftyRelayはこの設定を自動作成・更新しません。
+禁止コマンドの判定にはDesktop Commander由来の解析コードを使います。PowerShellの構文解析用プロセスは必要時に起動し、待機中に終了します。
+ディレクトリ制限はシェルに適用されません。コマンドの拒否リストだけでは実行内容を制限しきれないため、`run`や`call`を許可する場合はホストの操作権限を渡すものとして扱ってください。
 
 <a id="images-and-output"></a>
 ### 画像と出力

@@ -51,6 +51,17 @@ Codexジョブのキャンセルは、ThriftyRelayの停止とは別の操作で
   ログアウトや再起動では止まる場合があります。
 - setupはsystemdやlaunchdの設定を追加しません。
 
+<a id="local-operations"></a>
+## ブラウザからのローカル操作
+
+`remote_task`の`read`、`write`、`edit`、`search`、`run`は従来の形式で使えます。対話入力やファイル移動などは、`call`の`tool`に操作名、`arguments`に引数を指定します。利用可能な名前はMCPの入力スキーマにあります。
+旧版から更新する際は、実行中のタスクとロックを確認し、旧版の手順で停止してから依存関係を入れ替えてください。
+
+- `read_file`は1ファイル64MiBまでです。`read_multiple_files`は最大100ファイル、合計出力64MiBまでです。画像の返却上限はPDFの埋め込み画像を含めて1タスク4枚、計8MiBです。
+- DOCXは段落と見出しの作成、本文の確認、XMLの部分置換に対応します。XLSXはシートと範囲を扱えます。複雑な書式の保持は保証されません。XLS、XLSB、XLSMへの書き込みは拒否します。
+- `write_pdf`はMarkdownからの作成とページの挿入・削除に対応します。既存のPDFを編集する場合は未使用の`outputPath`を指定します。Markdownの変換にはNode.js 22.12以降とPuppeteer用のChromeを使い、JavaScriptと外部リソースの読み込みを止めます。
+- `start_process`の戻り値にあるPIDを`interact_with_process`、`read_process_output`、`force_terminate`に渡します。セッションは最大32件で、各出力の末尾262,144文字までを保持します。検索セッションは最大16件です。
+
 <a id="windows-mcp-control"></a>
 ## Windows MCPの制御
 
@@ -82,7 +93,6 @@ thriftyrelay mcp check
 - ランチャー
 - トンネル
 - MCP
-- Desktop Commander
 - 親子関係
 - プロセスの起動ID
 - ポート8080の待ち受けプロセス

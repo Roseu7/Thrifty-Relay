@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
+import PizZip from "pizzip";
 import { pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -32,8 +32,6 @@ const policy = {
 await fs.mkdir(protectedDir, { recursive: true });
 await fs.mkdir(outside);
 await fs.symlink(outside, path.join(protectedDir, "linked"), process.platform === "win32" ? "junction" : "dir");
-const commanderRequire = createRequire(import.meta.resolve("@wonderwhy-er/desktop-commander/package.json"));
-const PizZip = commanderRequire("pizzip");
 const docx = text => new PizZip()
   .file("word/document.xml", `<w:document><w:body><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`)
   .generate({ type: "nodebuffer" });

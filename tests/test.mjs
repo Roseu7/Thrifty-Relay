@@ -9,12 +9,9 @@ import { applyPatch } from "../src/mcp/patch.mjs";
 import { discoverSkills } from "../src/skills/catalog.mjs";
 import { extractImages, imageBlocks, storeImages, loadImages, storedImageRefs, removeImages } from "../src/mcp/image-content.mjs";
 
-await import("./test-commander-output.mjs");
+await import("./test-local-output.mjs");
 
-// `echo` and `exit 7` behave the same in PowerShell and in a POSIX shell, so only the
-// shell itself differs: naming PowerShell makes it run the command and exit, while the
-// Windows default shell keeps the session open and never reports completion. POSIX
-// systems run their default shell correctly, so they need no override.
+// Exercise explicit PowerShell selection on Windows and the default shell on POSIX.
 const RUN_SHELL = process.platform === "win32" ? { shell: "pwsh.exe" } : {};
 
 const taskDir = await fs.mkdtemp(path.join(os.tmpdir(), "thriftyrelay-tests-"));
@@ -135,6 +132,37 @@ const asyncImageId = imageTask(asyncImage);
 assertImage(await client.callTool({ name: "remote_inspect", arguments: { task_id: asyncImageId } }));
 console.log("IMAGE MCP sync=OK step_index=OK async=OK");
 
+const { PDFDocument } = await import("pdf-lib");
+const pdf = await PDFDocument.create();
+const firstPage = pdf.addPage();
+firstPage.drawText("PDF_FIRST");
+const secondPage = pdf.addPage();
+secondPage.drawText("PDF_SECOND");
+secondPage.drawImage(await pdf.embedPng(imageData), { width: 64, height: 64 });
+const pdfPath = path.join(taskDir, "pages.pdf");
+await fs.writeFile(pdfPath, await pdf.save());
+const pdfResult = await client.callTool({ name: "remote_task", arguments: {
+  steps: [{ kind: "read", path: pdfPath, offset: 1, length: 1 }],
+} });
+assert.match(pdfResult.content[0].text, /PDF_SECOND/);
+assert.doesNotMatch(pdfResult.content[0].text, /PDF_FIRST/);
+assert.ok(pdfResult.content.some(block => block.type === "image" && block.data.startsWith("iVBORw0KGgo")),
+  pdfResult.content[0].text);
+
+for (const [file, content, marker] of [
+  ["example.docx", "# Heading\n本文 & <DOC_MARKER>", "DOC_MARKER"],
+  ["example.xlsx", '[["CELL_MARKER",42]]', "CELL_MARKER"],
+]) {
+  const target = path.join(taskDir, file);
+  const result = await client.callTool({ name: "remote_task", arguments: {
+    steps: [{ kind: "write", path: target, content }, { kind: "read", path: target },
+      { kind: "search", path: taskDir, pattern: marker, file_pattern: file }],
+  } });
+  assert.ok(!result.isError, result.content[0].text);
+  assert.equal(result.content[0].text.split(marker).length, 3, result.content[0].text);
+}
+console.log("DOCUMENT MCP page selection, embedded image, Office read/write and search OK");
+
 console.time("remote_task");
 const result = await client.callTool({
   name: "remote_task",
@@ -193,6 +221,25 @@ try {
   const b = path.join(tmp, "b.txt");
   await fs.writeFile(a, "alpha\r\nbeta\r\n", "utf8");
   await fs.writeFile(b, "red\nblue\n", "utf8");
+
+  const page = await client.callTool({ name: "remote_task", arguments: {
+    steps: [{ kind: "read", path: a, offset: -1 }, { kind: "read", path: b, offset: -1 }],
+  } });
+  const paged = page.content[0].text;
+  const query = { kind: "search", path: tmp, file_pattern: "a.txt", context_lines: 0, max_results: 1 };
+  const searchText = async pattern => {
+    const result = await client.callTool({ name: "remote_task", arguments: { steps: [{ ...query, pattern }] } });
+    assert.ok(!result.isError, result.content[0].text);
+    return result.content[0].text;
+  };
+  const exact = await searchText("alpha");
+  const limited = await searchText("alpha|beta");
+  assert.deepEqual({
+    crlf: paged.includes("from line 1 (total: 2)]\nbeta"),
+    lf: paged.includes("from line 1 (total: 2)]\nblue"),
+    exact: exact.includes("alpha") && !exact.includes("Stopped at maxResults"),
+    limited: limited.includes("alpha") && !limited.includes("beta") && limited.includes("Stopped at maxResults (1)"),
+  }, { crlf: true, lf: true, exact: true, limited: true });
 
   const success = await client.callTool({ name: "remote_task", arguments: {
     steps: [{ kind: "patch", files: [

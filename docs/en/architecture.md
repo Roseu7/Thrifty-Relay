@@ -13,7 +13,7 @@ For request fields and task procedures see [delegation](orchestration.md).
 
 The design keeps ChatGPT able to judge from real files and command results without re-executing a write whose outcome is unknown.
 The scope covers the MCP server, the Codex adapter, the CLI, per-OS credentials and process operations, and the task store.
-The external tunnel, Codex SDK/CLI, Desktop Commander, and ChatGPT host provide the services used by these components.
+The external tunnel, Codex SDK/CLI, and ChatGPT host provide the services used by these components.
 
 On Windows this checkout is both the development source and the launcher of the running MCP.
 A running process keeps the code it loaded, while a newly spawned worker reads the current files.
@@ -40,7 +40,7 @@ flowchart LR
   U[User] --> C[ChatGPT]
   C --> T[External tunnel]
   T --> M[Local stdio MCP]
-  M --> D[Desktop Commander, etc.]
+  M --> D[Built-in file, search and command tools]
   M --> W[Codex worker]
   W --> S[Codex SDK and CLI]
   M --> P[Task store]

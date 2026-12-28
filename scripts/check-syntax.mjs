@@ -10,7 +10,7 @@ async function check(dir) {
     if (item.name.startsWith(".") || skipped.has(item.name)) continue;
     const file = path.join(dir, item.name);
     if (item.isDirectory()) await check(file);
-    else if (item.isFile() && /\.(mjs|cjs)$/.test(item.name)) {
+    else if (item.isFile() && /\.(mjs|cjs|js)$/.test(item.name)) {
       execFileSync(process.execPath, ["--check", file], { windowsHide: true, stdio: "inherit" });
       count++;
     }

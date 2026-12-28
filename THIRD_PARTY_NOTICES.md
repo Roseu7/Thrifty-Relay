@@ -15,9 +15,20 @@ The corresponding license texts are included in the installed packages.
 | `@jitl/quickjs-wasmfile-release-sync` | `0.32.0` | MIT |
 | `@modelcontextprotocol/sdk` | `1.32.2` | MIT |
 | `@openai/codex-sdk` | `0.177.3` | Apache-2.0 |
-| `@wonderwhy-er/desktop-commander` | `0.3.6` | MIT |
+| `@pdf-lib/upng` | `1.0.1` | MIT |
+| `@vscode/ripgrep` | `1.18.0` | MIT |
+| `exceljs` | `4.4.0` | MIT |
+| `marked` | `4.3.0` | MIT |
+| `pdf-lib` | `1.17.1` | MIT |
+| `pizzip` | `3.3.0` | (MIT OR GPL-3.0) |
+| `puppeteer` | `25.13.0` | Apache-2.0 |
 | `quickjs-emscripten-core` | `0.32.0` | MIT |
+| `saxes` | `5.0.1` | ISC |
+| `unbash` | `6.0.5` | ISC |
+| `unpdf` | `1.9.1` | MIT |
 | `zod` | `4.6.7` | MIT |
+
+The command parsers include code adapted from Desktop Commander 0.3.6. See the [copyright and MIT license](src/command-policy/LICENSE).
 
 ## Direct development dependencies
 

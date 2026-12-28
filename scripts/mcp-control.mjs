@@ -16,7 +16,6 @@ const TASK_NAMES = KNOWN_TASK_NAMES;
 const TASK_PATH = "\\";
 const ROOT = path.resolve(import.meta.dirname, "..");
 const ENTRYPOINT = path.join(ROOT, "index.mjs");
-const COMMANDER_ENTRYPOINT = path.join(ROOT, "node_modules", "@wonderwhy-er", "desktop-commander", "dist", "index.js");
 const BRIDGE_ENTRYPOINT = path.join(ROOT, "scripts", "http-bridge.mjs");
 const NODE_EXECUTABLE = process.execPath;
 const LAUNCHER = path.join(process.env.LOCALAPPDATA || "", "ThriftyRelay", "Start-ThriftyRelay.ps1");
@@ -57,7 +56,7 @@ async function invokePowerShell(script, code, session) {
   }
 }
 
-// The HTTP bridge runs its own MCP and Desktop Commander, which are not this task's to manage.
+// The HTTP bridge runs its own MCP, which is not this task's to manage.
 // The match is exact so that naming the bridge in other arguments cannot hide a process.
 // Expects $all and $nodeExecutable; leaves the excluded process IDs in $bridgeTree.
 function bridgeTreeScript() {
@@ -86,7 +85,6 @@ export function readStateScript() {
     "$ErrorActionPreference = 'Stop'",
     "$launcher = " + psLiteral(LAUNCHER),
     "$entrypoint = " + psLiteral(ENTRYPOINT),
-    "$commanderEntrypoint = " + psLiteral(COMMANDER_ENTRYPOINT),
     "$nodeExecutable = " + psLiteral(NODE_EXECUTABLE),
     "$taskPath = " + psLiteral(TASK_PATH),
     "$taskNames = " + taskNames,
@@ -131,7 +129,6 @@ export function readStateScript() {
     "$tunnelPattern = '(?i)^\\s*(?:\"' + [regex]::Escape($tunnelPath) + '\"|' + [regex]::Escape($tunnelPath) + ')\\s+run\\s+--mcp\\.command\\s+\"node\\s+' + [regex]::Escape($entrypoint.Replace('/', '\\')) + '\"\\s+--health\\.listen-addr\\s+\"127\\.0\\.0\\.1:8080\"\\s*$'",
     "$nodeExePattern = '(?:\"' + [regex]::Escape($nodeExecutable) + '\"|' + [regex]::Escape($nodeExecutable) + '|\"?node(?:\\.exe)?\"?)'",
     "$nodeCommandPattern = '(?i)^\\s*' + $nodeExePattern + '\\s+\"?' + [regex]::Escape($entrypoint.Replace('/', '\\')) + '\"?\\s*$'",
-    "$commanderCommandPattern = '(?i)^\\s*' + $nodeExePattern + '\\s+\"?' + [regex]::Escape($commanderEntrypoint.Replace('/', '\\')) + '\"?\\s*$'",
     ...bridgeTreeScript(),
     "$classified = @{}",
     "foreach ($item in $all) {",
@@ -143,16 +140,13 @@ export function readStateScript() {
     "  $launcherCandidate = ($name -ieq 'powershell.exe' -and $normalized -match $launcherInvocationPattern)",
     "  $tunnelCandidate = ($name -ieq [IO.Path]::GetFileName($tunnelPath))",
     "  $mcpCandidate = ($name -ieq 'node.exe' -and $normalized.IndexOf($entrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0)",
-    "  $commanderCandidate = ($name -ieq 'node.exe' -and $normalized.IndexOf($commanderEntrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0)",
     "  $launcherValid = $launcherCandidate -and $exe -ieq $expectedPowerShell -and $normalized -match $launcherPattern",
     "  $tunnelValid = $tunnelCandidate -and $exe -ieq $tunnelPath -and $normalized -match $tunnelPattern",
     "  $mcpValid = $mcpCandidate -and $exe -ieq $nodeExecutable -and $normalized -match $nodeCommandPattern",
-    "  $commanderValid = $commanderCandidate -and $exe -ieq $nodeExecutable -and $normalized -match $commanderCommandPattern",
     "  $roles = @()",
     "  if ($launcherCandidate) { $roles += 'launcher' }",
     "  if ($tunnelCandidate) { $roles += 'tunnel' }",
     "  if ($mcpCandidate) { $roles += 'mcp' }",
-    "  if ($commanderCandidate) { $roles += 'desktopCommander' }",
     "  if ($roles.Count -eq 0) { continue }",
     "  $created = $null",
     "  if ($item.CreationDate) { try { $created = $item.CreationDate.ToUniversalTime().ToString('o') } catch {} }",
@@ -161,7 +155,7 @@ export function readStateScript() {
     "    $sha = [Security.Cryptography.SHA256]::Create()",
     "    try { $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($normalized))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }",
     "  }",
-    "  $classified[[int]$item.ProcessId] = [pscustomobject]@{ pid = [int]$item.ProcessId; parentPid = [int]$item.ParentProcessId; name = $name; executablePath = $exe; startedAt = $created; commandHash = $hash; launcherCandidate = $launcherCandidate; tunnelCandidate = $tunnelCandidate; mcpCandidate = $mcpCandidate; commanderCandidate = $commanderCandidate; launcher = $launcherValid; tunnel = $tunnelValid; mcp = $mcpValid; desktopCommander = $commanderValid; roles = $roles }",
+    "  $classified[[int]$item.ProcessId] = [pscustomobject]@{ pid = [int]$item.ProcessId; parentPid = [int]$item.ParentProcessId; name = $name; executablePath = $exe; startedAt = $created; commandHash = $hash; launcherCandidate = $launcherCandidate; tunnelCandidate = $tunnelCandidate; mcpCandidate = $mcpCandidate; launcher = $launcherValid; tunnel = $tunnelValid; mcp = $mcpValid; roles = $roles }",
     "}",
     "$tracked = New-Object 'System.Collections.Generic.HashSet[int]'",
     "foreach ($row in $classified.Values) { [void]$tracked.Add([int]$row.pid) }",
@@ -184,7 +178,7 @@ export function readStateScript() {
     "    $command = [string]$item.CommandLine",
     "    $hash = $null",
     "    if ($command) { $sha = [Security.Cryptography.SHA256]::Create(); try { $hash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($command.Replace('/', '\\')))).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() } }",
-    "    $row = [pscustomobject]@{ pid = $id; parentPid = [int]$item.ParentProcessId; name = [string]$item.Name; executablePath = [string]$item.ExecutablePath; startedAt = $created; commandHash = $hash; launcherCandidate = $false; tunnelCandidate = $false; mcpCandidate = $false; commanderCandidate = $false; launcher = $false; tunnel = $false; mcp = $false; desktopCommander = $false; roles = @('other') }",
+    "    $row = [pscustomobject]@{ pid = $id; parentPid = [int]$item.ParentProcessId; name = [string]$item.Name; executablePath = [string]$item.ExecutablePath; startedAt = $created; commandHash = $hash; launcherCandidate = $false; tunnelCandidate = $false; mcpCandidate = $false; launcher = $false; tunnel = $false; mcp = $false; roles = @('other') }",
     "  }",
     "  $row | Add-Member -NotePropertyName parentExists -NotePropertyValue $byPid.ContainsKey([int]$row.parentPid) -Force",
     "  $processes += $row",
@@ -327,7 +321,7 @@ function candidateRows(processes, key) {
 function validateCandidateRows(processes) {
   const matchedTypes = {
     launcherCandidate: "launcher", tunnelCandidate: "tunnel",
-    mcpCandidate: "mcp", commanderCandidate: "desktopCommander",
+    mcpCandidate: "mcp",
   };
   for (const process of processes) {
     if (process.roles?.length !== 1 || !hasValidIdentity(process)) return "MCP_PROCESS_IDENTITY_UNAVAILABLE";
@@ -360,12 +354,12 @@ function classifyState(state) {
   const processes = Array.isArray(state?.processes) ? state.processes : [];
   const candidates = processes.filter(process =>
     process.launcherCandidate === true || process.tunnelCandidate === true ||
-    process.mcpCandidate === true || process.commanderCandidate === true);
+    process.mcpCandidate === true);
   const checked = classifyManagedState(state, candidates);
   const processDiagnostics = candidates.filter(process =>
     !hasValidIdentity(process) || process.roles?.length !== 1 ||
     (process.launcherCandidate && !process.launcher) || (process.tunnelCandidate && !process.tunnel) ||
-    (process.mcpCandidate && !process.mcp) || (process.commanderCandidate && !process.desktopCommander))
+    (process.mcpCandidate && !process.mcp))
     .map(process => ({ ...processSummary(process),
       ...(process.roles?.length !== 1 ? { invalidRole: true } : {}),
       ...(hasValidIdentity(process) ? { identityMismatch: true } : {}),
@@ -393,8 +387,7 @@ function classifyManagedState(state, candidates) {
   const launchers = candidateRows(processes, "launcher");
   const tunnels = candidateRows(processes, "tunnel");
   const mcps = candidateRows(processes, "mcp");
-  const commanders = candidateRows(processes, "desktopCommander");
-  const allCandidates = launchers.length + tunnels.length + mcps.length + commanders.length;
+  const allCandidates = launchers.length + tunnels.length + mcps.length;
   const listenerError = state.listenerQueryValid === true && Array.isArray(state.listeners)
     ? null : "MCP_LISTENER_QUERY_FAILED";
   if (listenerError) return { error: listenerError };
@@ -406,15 +399,15 @@ function classifyManagedState(state, candidates) {
 
   if (state.task.state === "Ready") {
     if (launchers.length !== 0) return { error: "MCP_READY_LAUNCHER_PRESENT" };
-    if (tunnels.length !== 1 || mcps.length !== 1 || commanders.length !== 1 ||
-        candidates.length !== 3 || tunnels[0].parentExists !== false ||
-        mcps[0].parentPid !== tunnels[0].pid || commanders[0].parentPid !== mcps[0].pid) {
+    if (tunnels.length !== 1 || mcps.length !== 1 ||
+        candidates.length !== 2 || tunnels[0].parentExists !== false ||
+        mcps[0].parentPid !== tunnels[0].pid) {
       return { error: "MCP_ORPHAN_PROCESS_SET_INVALID" };
     }
     const portError = validateListeners(state, tunnels[0].pid, false);
     if (portError) return { error: portError };
-    const owned = [commanders[0], mcps[0], tunnels[0]];
-    if (descendantsOf(processes, tunnels[0].pid).length !== 3) {
+    const owned = [mcps[0], tunnels[0]];
+    if (descendantsOf(processes, tunnels[0].pid).length !== 2) {
       return { error: "MCP_ORPHAN_PROCESS_TREE_INVALID" };
     }
     return {
@@ -425,20 +418,19 @@ function classifyManagedState(state, candidates) {
     };
   }
 
-  if (launchers.length !== 1 || tunnels.length !== 1 || mcps.length !== 1 || commanders.length !== 1 ||
-      candidates.length !== 4 || tunnels[0].parentPid !== launchers[0].pid ||
-      mcps[0].parentPid !== tunnels[0].pid || commanders[0].parentPid !== mcps[0].pid) {
+  if (launchers.length !== 1 || tunnels.length !== 1 || mcps.length !== 1 ||
+      candidates.length !== 3 || tunnels[0].parentPid !== launchers[0].pid ||
+      mcps[0].parentPid !== tunnels[0].pid) {
     return { error: "MCP_RUNNING_PROCESS_SET_INVALID" };
   }
   const tree = descendantsOf(processes, launchers[0].pid);
-  if (tree.length !== 4 || tree.length !== processes.length || !tree.some(process => process.pid === tunnels[0].pid) ||
-      !tree.some(process => process.pid === mcps[0].pid) ||
-      !tree.some(process => process.pid === commanders[0].pid)) {
+  if (tree.length !== 3 || tree.length !== processes.length || !tree.some(process => process.pid === tunnels[0].pid) ||
+      !tree.some(process => process.pid === mcps[0].pid)) {
     return { error: "MCP_RUNNING_PROCESS_TREE_INVALID" };
   }
   const portError = validateListeners(state, tunnels[0].pid, false);
   if (portError) return { error: portError };
-  const signature = [launchers[0], tunnels[0], mcps[0], commanders[0]]
+  const signature = [launchers[0], tunnels[0], mcps[0]]
     .map(processIdentity).join("|") + "|" + tunnels[0].pid;
   return { kind: "running", taskName: state.task.name, launchers, processes: tree, signature };
 }
@@ -564,7 +556,7 @@ async function waitForCleanReady(driver, {
 
 export function orphanStopScript(taskName, processes) {
   const expected = processes.map(process => ({
-    role: process.desktopCommander ? "desktopCommander" : process.mcp ? "mcp" : "tunnel",
+    role: process.mcp ? "mcp" : "tunnel",
     pid: process.pid,
     parentPid: process.parentPid,
     startedAt: process.startedAt,
@@ -579,7 +571,6 @@ export function orphanStopScript(taskName, processes) {
     "$expectedName = " + psLiteral(taskName),
     "$launcher = " + psLiteral(LAUNCHER),
     "$entrypoint = " + psLiteral(ENTRYPOINT),
-    "$commanderEntrypoint = " + psLiteral(COMMANDER_ENTRYPOINT),
     "$nodeExecutable = " + psLiteral(NODE_EXECUTABLE),
     "$launcherArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"' + $launcher + '\"'",
     "$launcherArgsUnquoted = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ' + $launcher",
@@ -598,17 +589,15 @@ export function orphanStopScript(taskName, processes) {
     "$listeners = @(Get-NetTCPConnection -LocalPort 8080 -ErrorAction Stop | Where-Object { $_.CimInstanceProperties['State'].Value -in 0, 2 })",
     "$tunnelRows = @($expected | Where-Object { $_.role -eq 'tunnel' })",
     "$mcpRows = @($expected | Where-Object { $_.role -eq 'mcp' })",
-    "$commanderRows = @($expected | Where-Object { $_.role -eq 'desktopCommander' })",
-    "if ($expected.Count -ne 3 -or $tunnelRows.Count -ne 1 -or $mcpRows.Count -ne 1 -or $commanderRows.Count -ne 1) { throw 'MCP_ORPHAN_PROCESS_SET_INVALID' }",
-    "if ($listeners.Count -eq 0 -or [int]$mcpRows[0].parentPid -ne [int]$tunnelRows[0].pid -or [int]$commanderRows[0].parentPid -ne [int]$mcpRows[0].pid -or @($listeners | Where-Object { [int]$_.OwningProcess -ne [int]$tunnelRows[0].pid }).Count -gt 0) { throw 'MCP_ORPHAN_OWNER_CHANGED' }",
+    "if ($expected.Count -ne 2 -or $tunnelRows.Count -ne 1 -or $mcpRows.Count -ne 1) { throw 'MCP_ORPHAN_PROCESS_SET_INVALID' }",
+    "if ($listeners.Count -eq 0 -or [int]$mcpRows[0].parentPid -ne [int]$tunnelRows[0].pid -or @($listeners | Where-Object { [int]$_.OwningProcess -ne [int]$tunnelRows[0].pid }).Count -gt 0) { throw 'MCP_ORPHAN_OWNER_CHANGED' }",
     "$all = @(Get-CimInstance Win32_Process -ErrorAction Stop)",
     ...bridgeTreeScript(),
     "$launcherPresent = @($all | Where-Object { $_.Name -ieq 'powershell.exe' -and ([string]$_.CommandLine).Replace('/', '\\') -match $launcherInvocationPattern })",
     "if ($launcherPresent.Count -gt 0) { throw 'MCP_ORPHAN_LAUNCHER_PRESENT' }",
     "$tunnelCandidates = @($all | Where-Object { $_.Name -ieq [IO.Path]::GetFileName($tunnelPath) })",
     "$mcpCandidates = @($all | Where-Object { !$bridgeTree.Contains([int]$_.ProcessId) -and $_.Name -ieq 'node.exe' -and ([string]$_.CommandLine).Replace('/', '\\').IndexOf($entrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0 })",
-    "$commanderCandidates = @($all | Where-Object { !$bridgeTree.Contains([int]$_.ProcessId) -and $_.Name -ieq 'node.exe' -and ([string]$_.CommandLine).Replace('/', '\\').IndexOf($commanderEntrypoint.Replace('/', '\\'), [StringComparison]::OrdinalIgnoreCase) -ge 0 })",
-    "if ($tunnelCandidates.Count -ne 1 -or $mcpCandidates.Count -ne 1 -or $commanderCandidates.Count -ne 1 -or [string]$tunnelCandidates[0].ExecutablePath -ine [string]$tunnelRows[0].executablePath -or [string]$tunnelRows[0].executablePath -ine $tunnelPath) { throw 'MCP_ORPHAN_OWNER_CHANGED' }",
+    "if ($tunnelCandidates.Count -ne 1 -or $mcpCandidates.Count -ne 1 -or [string]$tunnelCandidates[0].ExecutablePath -ine [string]$tunnelRows[0].executablePath -or [string]$tunnelRows[0].executablePath -ine $tunnelPath) { throw 'MCP_ORPHAN_OWNER_CHANGED' }",
     "if (@($all | Where-Object { [int]$_.ProcessId -eq [int]$tunnelRows[0].parentPid }).Count -gt 0) { throw 'MCP_ORPHAN_PARENT_PRESENT' }",
     "$handles = @{}",
     "foreach ($item in $expected) {",
@@ -624,7 +613,7 @@ export function orphanStopScript(taskName, processes) {
     "  if ([string]$handle.Path -ine [string]$item.executablePath -or [Math]::Abs(($handle.StartTime.ToUniversalTime() - $expectedStart).TotalMilliseconds) -gt 1000) { throw 'MCP_ORPHAN_PID_REUSED' }",
     "  $handles[[string]$item.role] = $handle",
     "}",
-    "foreach ($role in @('desktopCommander', 'mcp', 'tunnel')) {",
+    "foreach ($role in @('mcp', 'tunnel')) {",
     "  $handle = $handles[$role]",
     "  if (!$handle) { throw 'MCP_ORPHAN_IDENTITY_CHANGED' }",
     "  $handle.Kill()",

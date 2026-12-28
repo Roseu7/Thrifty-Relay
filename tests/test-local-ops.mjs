@@ -17,7 +17,6 @@ const makeProcess = (pid, parentPid, role, flags = {}) => {
     launcher: { launcherCandidate: true, launcher: true, roles: ["launcher"], name: "powershell.exe" },
     tunnel: { tunnelCandidate: true, tunnel: true, roles: ["tunnel"], name: "tunnel-client.exe" },
     mcp: { mcpCandidate: true, mcp: true, roles: ["mcp"], name: "node.exe" },
-    desktopCommander: { commanderCandidate: true, desktopCommander: true, roles: ["desktopCommander"], name: "node.exe" },
   }[role] || { roles: ["other"], name: role };
   return {
     pid, parentPid, startedAt: new Date(pid * 1000).toISOString(),
@@ -25,8 +24,8 @@ const makeProcess = (pid, parentPid, role, flags = {}) => {
       : role === "tunnel" ? "C:\\Home\\tunnel-client.exe" : "C:\\Program Files\\nodejs\\node.exe",
     commandHash: String(pid).padStart(64, "a").slice(-64),
     parentExists: parentPid > 0,
-    launcherCandidate: false, tunnelCandidate: false, mcpCandidate: false, commanderCandidate: false,
-    launcher: false, tunnel: false, mcp: false, desktopCommander: false,
+    launcherCandidate: false, tunnelCandidate: false, mcpCandidate: false,
+    launcher: false, tunnel: false, mcp: false,
     ...roleFlags, ...flags,
   };
 };
@@ -40,18 +39,16 @@ const healthyState = (base = 100, name = NEW_TASK) => {
   const launcher = makeProcess(base, 10, "launcher");
   const tunnel = makeProcess(base + 1, base, "tunnel");
   const mcp = makeProcess(base + 2, base + 1, "mcp");
-  const commander = makeProcess(base + 3, base + 2, "desktopCommander");
   return {
-    task: taskInfo("Running", name), processes: [launcher, tunnel, mcp, commander],
+    task: taskInfo("Running", name), processes: [launcher, tunnel, mcp],
     listeners: [{ pid: tunnel.pid, address: "127.0.0.1" }], listenerQueryValid: true,
   };
 };
 const orphanState = (base = 200, name = NEW_TASK) => {
   const tunnel = makeProcess(base, 999, "tunnel", { parentExists: false });
   const mcp = makeProcess(base + 1, base, "mcp");
-  const commander = makeProcess(base + 2, base + 1, "desktopCommander");
   return {
-    task: taskInfo("Ready", name), processes: [tunnel, mcp, commander],
+    task: taskInfo("Ready", name), processes: [tunnel, mcp],
     listeners: [{ pid: tunnel.pid, address: "127.0.0.1" }], listenerQueryValid: true,
   };
 };
@@ -97,7 +94,6 @@ if (process.platform === "win32") {
   const root = path.resolve(import.meta.dirname, "..");
   const launcher = path.join(process.env.LOCALAPPDATA, "ThriftyRelay", "Start-ThriftyRelay.ps1");
   const entrypoint = path.join(root, "index.mjs");
-  const commander = path.join(root, "node_modules", "@wonderwhy-er", "desktop-commander", "dist", "index.js");
   const psExe = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
   const tunnel = "C:\\Fixture\\tunnel-client.exe";
   const args = `-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "${launcher}"`;
@@ -105,15 +101,13 @@ if (process.platform === "win32") {
     [100, 10, "powershell.exe", psExe, `"${psExe}" ${args}`],
     [101, 100, "tunnel-client.exe", tunnel, `"${tunnel}" run --mcp.command "node ${entrypoint}" --health.listen-addr "127.0.0.1:8080"`],
     [102, 101, "node.exe", process.execPath, `node ${entrypoint}`],
-    [103, 102, "node.exe", process.execPath, `"${process.execPath}" "${commander}"`],
     [104, 100, "conhost.exe", "C:\\Windows\\System32\\conhost.exe", "conhost.exe"],
     [105, 101, "conhost.exe", "", ""],
     [106, 101, "codex.exe", "C:\\Fixture\\codex.exe", "codex.exe secret-command-text"],
-    [107, 103, "conhost.exe", "C:\\Windows\\System32\\conhost.exe", "conhost.exe"],
-    // The HTTP bridge owns a second MCP and Desktop Commander; they must not invalidate the restart check.
+    [107, 102, "conhost.exe", "C:\\Windows\\System32\\conhost.exe", "conhost.exe"],
+    // The HTTP bridge owns a second MCP; it must not invalidate the restart check.
     [200, 10, "node.exe", process.execPath, `"${process.execPath}" "${path.join(root, "scripts", "http-bridge.mjs")}"`],
     [201, 200, "node.exe", process.execPath, `node ${entrypoint}`],
-    [202, 201, "node.exe", process.execPath, `"${process.execPath}" "${commander}"`],
   ].map(([ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine]) => ({
     ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine, CreationDate: new Date(ProcessId * 1000).toISOString(),
   }));
@@ -147,14 +141,14 @@ if (process.platform === "win32") {
     const state = await runFixture(prelude(rows) + "\n" + readStateScript());
     const monitorScript = readMonitorStateScript(state.processes.filter(row => row.roles[0] !== "other"));
     const monitored = await runFixture(prelude(rows) + "\n" + monitorScript);
-    assert.equal(state.processes.length, 8);
+    assert.equal(state.processes.length, 7);
     assert.match(monitorScript, /Get-CimInstance Win32_Process -Filter/);
     assert(!monitorScript.includes("Get-CimInstance Win32_Process -ErrorAction Stop"));
     assert.equal(monitored.processes.length, state.processes.length);
     assert.equal(monitored.task.state, state.task.state);
     assert.equal(monitored.listeners[0].pid, state.listeners[0].pid);
     assert.deepEqual(state.listeners.map(listener => listener.pid), [101]);
-    assert.equal(state.processes.filter(row => row.roles[0] !== "other").length, 4);
+    assert.equal(state.processes.filter(row => row.roles[0] !== "other").length, 3);
     assert(!JSON.stringify(state).includes("secret-command-text"));
     const result = await checkMcp({ driver: { readState: async () => state }, inspectLocks: noLocks, stabilitySamples: 1 });
     assert.equal(result.ok, true);
@@ -178,10 +172,10 @@ if (process.platform === "win32") {
     ].join("\n");
     const orphanState = await runFixture(orphanPrelude(orphanRows) + "\n" + readStateScript());
     const orphanProcesses = orphanState.processes.filter(row => row.roles[0] !== "other");
-    assert.deepEqual(orphanProcesses.map(row => row.pid).sort(), [101, 102, 103]);
+    assert.deepEqual(orphanProcesses.map(row => row.pid).sort(), [101, 102]);
     const killed = await runFixture(orphanPrelude(orphanRows) + "\n" + orphanStopScript("ThriftyRelay MCP", orphanProcesses) +
       "\nConvertTo-Json -InputObject @($script:killed) -Compress");
-    assert.deepEqual(killed, [103, 102, 101]);
+    assert.deepEqual(killed, [102, 101]);
     const orphanDisguised = orphanRows.map(row => row.ProcessId === 200
       ? { ...row, CommandLine: `"${process.execPath}" "${path.join(root, "scripts", "http-bridge.mjs")}" --other` } : row);
     const refused = await runFixture(orphanPrelude(orphanDisguised) + "\n$failure = ''; try {\n" +
@@ -193,7 +187,7 @@ if (process.platform === "win32") {
     const failed = await checkMcp({ driver: { readState: async () => unavailable }, inspectLocks: noLocks, stabilitySamples: 1 });
     assert.equal(failed.code, "MCP_PROCESS_IDENTITY_UNAVAILABLE");
     assert.deepEqual(failed.processDiagnostics[0], { pid: 101, name: "tunnel-client.exe", missing: ["ExecutablePath", "CommandLine fingerprint"] });
-    assert.equal(unavailable.processes.length, 6, "unreadable descendants are observed without inferring managed roles");
+    assert.equal(unavailable.processes.length, 5, "unreadable descendants are observed without inferring managed roles");
     checks.push("windows-full-and-filtered-readers-preserve-managed-and-descendant-process-evidence");
 
     for (const [name, setup, operation, expected] of [
@@ -231,7 +225,7 @@ if (process.platform === "win32") {
   });
   assert.equal(result.ok, true);
   assert.equal(result.additionalProcesses.length, 4);
-  checks.push("eight-process-tree-allows-additional-consoles-and-codex-without-identity-requirements");
+  checks.push("seven-process-tree-allows-additional-consoles-and-codex-without-identity-requirements");
 }
 
 {
@@ -242,7 +236,7 @@ if (process.platform === "win32") {
         : phase === "orphan" ? orphanState() : phase === "started" ? healthyState(400) : readyState()),
       stop: async () => { stops++; phase = "orphan"; },
       stopOrphans: async (_name, processes) => {
-        assert.deepEqual(processes.map(process => process.pid), phase === "orphan" && initial === "running" ? [103, 102, 101] : [202, 201, 200]);
+        assert.deepEqual(processes.map(process => process.pid), phase === "orphan" && initial === "running" ? [102, 101] : [201, 200]);
         assert(processes.every(process => process.roles[0] !== "other"));
         orphanStops++; phase = "ready";
       },
@@ -377,7 +371,7 @@ if (process.platform === "win32") {
     readState: async () => phase === "orphan" ? orphanState() : phase === "ready" ? readyState() : healthyState(400),
     stopOrphans: async (name, processes) => {
       assert.equal(name, NEW_TASK);
-      assert.deepEqual(processes.map(process => process.pid), [202, 201, 200]);
+      assert.deepEqual(processes.map(process => process.pid), [201, 200]);
       stops++;
       phase = "ready";
     },
@@ -412,7 +406,7 @@ if (process.platform === "win32") {
       : phase === "orphan" ? orphanState(501)
         : phase === "ready" ? readyState() : healthyState(600),
     stop: async () => { stops++; phase = "orphan"; },
-    stopOrphans: async (_name, processes) => { assert.equal(processes.length, 3); orphanStops++; phase = "ready"; },
+    stopOrphans: async (_name, processes) => { assert.equal(processes.length, 2); orphanStops++; phase = "ready"; },
     start: async () => { starts++; phase = "started"; },
   };
   const result = await restartMcp({ driver, inspectLocks: noLocks, sleep: async () => {}, pollIntervalMs: 0, stableSamples: 2 });
@@ -441,7 +435,7 @@ if (process.platform === "win32") {
     },
     stop: async () => { phase = "orphan"; },
     stopOrphans: async (_name, processes) => {
-      assert.deepEqual(processes.map(process => process.pid), [103, 102, 101]);
+      assert.deepEqual(processes.map(process => process.pid), [102, 101]);
       orphanStops++;
       phase = "ready";
     },
@@ -538,7 +532,7 @@ if (process.platform === "win32") {
   };
   const result = await restartMcp({ driver, inspectLocks: noLocks, sleep: async () => {}, pollIntervalMs: 0, stableSamples: 2 });
   assert.equal(result.ok, true);
-  assert.deepEqual(cleanupPids, [103, 102, 101]);
+  assert.deepEqual(cleanupPids, [102, 101]);
   assert.equal(starts, 1);
   checks.push("filtered-orphan-cleanup-only-receives-verified-owned-processes");
 }

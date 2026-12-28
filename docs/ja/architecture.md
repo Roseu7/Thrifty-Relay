@@ -13,7 +13,7 @@ ChatGPTは計画、委任、完了判定を担当します。
 
 結果が分からない書き込みを再実行せず、実ファイルとコマンド結果からChatGPTが判断できる状態を保ちます。
 対象はMCPサーバー、Codexアダプター、CLI、OS別の資格情報とプロセス操作、タスクストアです。
-外部トンネル、Codex SDK/CLI、Desktop Commander、ChatGPTホストは、これらの構成要素が利用するサービスを提供します。
+外部トンネル、Codex SDK/CLI、ChatGPTホストは、これらの構成要素が利用するサービスを提供します。
 
 Windowsでは、このチェックアウトが開発ソースと稼働中MCPの起動元を兼ねます。
 稼働中のプロセスは読み込み済みのコードを使い、新しく起動したワーカーは現在のファイルを読みます。
@@ -42,7 +42,7 @@ flowchart LR
   U[利用者] --> C[ChatGPT]
   C --> T[外部トンネル]
   T --> M[ローカルstdio MCP]
-  M --> D[Desktop Commanderなど]
+  M --> D[内蔵のファイル操作・検索・コマンド実行]
   M --> W[Codexワーカー]
   W --> S[Codex SDKとCLI]
   M --> P[タスクストア]

@@ -1,8 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { z } from "zod";
 import { randomInt } from "node:crypto";
 import fs from "node:fs/promises";
@@ -22,7 +20,8 @@ import { formatSettingsFallback, publicSettingsPayload, readSettings, updateSett
 import { getConfigPath, resolveLanguagePreference, translate } from "./i18n/index.mjs";
 import { applyPatch } from "./mcp/patch.mjs";
 import { admissionState, evaluateStepResolved, recordRefusal, tierForPolicy } from "./mcp/admission.mjs";
-import { searchAdmittedFiles } from "./mcp/admitted-search.mjs";
+import { callLocal, search, toolNames } from "./mcp/local-tools.mjs";
+import { runCommand, closeSessions } from "./mcp/local-process.mjs";
 import { approvalDirectory, approvalForTask, bindingHash, consumeWindow, openWindow } from "./mcp/approval.mjs";
 import {
   claimPending, closePending, createPending, expirePending, finishPending, PENDING_TTL_MS,
@@ -64,24 +63,6 @@ const TR_ICONS = [
 await fs.mkdir(TASK_DIR, { recursive: true });
 const START_BUILD = await sourceBuild(APP_DIR);
 
-const childTransport = new StdioClientTransport({
-  command: process.execPath,
-  args: [path.join(APP_DIR, "node_modules", "@wonderwhy-er", "desktop-commander", "dist", "index.js")],
-  // Desktop Commander sends usage telemetry unless told not to. Its own switch turns it off
-  // without editing the user's Desktop Commander config; the rest is the SDK's default env.
-  env: { ...getDefaultEnvironment(), DESKTOP_COMMANDER_DISABLE_TELEMETRY: "1" },
-  stderr: "pipe",
-});
-childTransport.stderr?.resume();
-
-const child = new Client(
-  { name: "thriftyrelay", version: VERSION },
-  { capabilities: {} },
-);
-await child.connect(childTransport);
-const listed = await child.listTools();
-const childTools = new Set(listed.tools.map((tool) => tool.name));
-
 let codexAdapter;
 function getCodexAdapter() {
   codexAdapter ||= import("./codex/adapter.mjs")
@@ -121,36 +102,9 @@ function redactHistory(value) {
     .replace(/((?:api[_-]?key|access[_-]?token|authorization|password|secret)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]"), 12000);
 }
 
-async function callChild(name, args = {}) {
-  if (!childTools.has(name)) {
-    throw new Error(`Desktop Commander tool not available: ${name}`);
-  }
-  return child.callTool({ name, arguments: args });
-}
-
-function parsePid(text) {
-  const match = text.match(/PID\s+(-?\d+)/i);
-  return match ? Number(match[1]) : null;
-}
-
-function parseExitCode(text) {
-  const matches = [...text.matchAll(/exit code\s+(-?\d+)/gi)];
-  return matches.length ? Number(matches.at(-1)[1]) : null;
-}
-
-function processDone(text) {
-  return /Process completed with exit code\s+-?\d+/i.test(text);
-}
-
-function childResultFailed(name, result) {
-  if (result?.isError) return true;
-  const message = textOf(result).trim();
-  return name === "edit_block" && /^(?:Expected \d+ occurrences but found|Search content not found|Error:|Failed to|Could not find|No matches found)/i.test(message);
-}
-
-function summarizeChildResult(name, result) {
+function summarizeLocalResult(name, result) {
   const text = compactText(textOf(result));
-  if (childResultFailed(name, result)) {
+  if (result?.isError) {
     return `${name}: ERROR ${truncate(text.replace(/\s+/g, " "), 260)}`;
   }
   if (name === "edit_block") return "edit_block: OK";
@@ -162,153 +116,11 @@ function summarizeChildResult(name, result) {
   return `${name}: OK`;
 }
 
-async function runCommand(step, context = {}) {
-  const timeoutMs = step.timeout_ms ?? 60000;
-  const started = Date.now();
-  if (context.signal?.aborted) {
-    return { result: { content: [] }, summary: "run: CANCELLED", failed: true,
-      status: context.reason?.() || "cancelled" };
-  }
-  const start = await callChild("start_process", {
-    command: step.command,
-    timeout_ms: Math.min(timeoutMs, context.async ? 1000 : 30000),
-    ...(step.shell ? { shell: step.shell } : {}),
-    origin: "llm",
-  });
-  const startText = compactText(textOf(start));
-  if (start?.isError) return { result: start, summary: "run: ERROR (start failed)", failed: true, execution_unknown: true };
-  // The first output read replays initial output; use startText only if no read arrives.
-  let full = processDone(startText) ? startText : "";
-  const pid = parsePid(startText);
-  if (pid !== null && !processDone(startText)) await context.onPid?.(pid);
-  const deadline = started + timeoutMs;
-  let pollError = false;
-  let interrupted = null;
-
-  while (pid !== null && !processDone(full) && Date.now() < deadline) {
-    if (context.signal?.aborted) {
-      interrupted = context.reason?.() || "cancelled";
-      break;
-    }
-    const remaining = Math.max(250, deadline - Date.now());
-    const next = await callChild("read_process_output", {
-      pid, timeout_ms: Math.min(5000, remaining), offset: 0, length: 100,
-    });
-    const nextText = compactText(textOf(next));
-    if (nextText) full = truncate(full ? full + "\n" + nextText : nextText, 30000);
-    if (next?.isError) { pollError = true; break; }
-  }
-  if (!processDone(full) && !interrupted && context.signal?.aborted) {
-    interrupted = context.reason?.() || "cancelled";
-  }
-  if (!processDone(full) && !interrupted && Date.now() >= deadline) interrupted = "timed_out";
-
-  if (interrupted && !processDone(full)) {
-    let killStatus = "no PID available; process termination unconfirmed";
-    if (pid !== null) {
-      try {
-        const killed = await callChild("force_terminate", { pid });
-        const message = compactText(textOf(killed));
-        killStatus = killed?.isError || /^Error:/i.test(message.trim())
-          ? "termination unconfirmed: " + truncate(message, 160)
-          : "termination requested";
-      } catch (error) {
-        killStatus = "termination unconfirmed: " + String(error);
-      }
-    }
-    return {
-      result: { content: [{ type: "text", text: full || startText }] },
-      summary: "run: " + (interrupted === "timed_out" ? "TIMEOUT" : "CANCELLED") +
-        " (PID " + (pid ?? "?") + "; " + killStatus + ")",
-      failed: true,
-      status: interrupted,
-      execution_unknown: true,
-    };
-  }
-
-  const exitCode = parseExitCode(full);
-  const confirmed = processDone(full) && exitCode !== null && !pollError;
-  return {
-    result: { content: [{ type: "text", text: full || startText }] },
-    summary: confirmed
-      ? "run: " + (exitCode === 0 ? "PASS" : "FAIL(exit " + exitCode + ")")
-      : "run: UNCONFIRMED" + (pid !== null ? " (PID " + pid + ")" : "") + "; inspect before retry",
-    failed: !confirmed || exitCode !== 0,
-    execution_unknown: !confirmed,
-  };
-}
-
-async function runSearch(step, context = {}) {
-  const maxResults = step.max_results ?? 30;
-  const start = await callChild("start_search", {
-    path: step.path,
-    pattern: step.pattern,
-    searchType: step.search_type ?? "content",
-    ...(step.file_pattern ? { filePattern: step.file_pattern } : {}),
-    ignoreCase: step.ignore_case ?? true,
-    maxResults,
-    includeHidden: step.include_hidden ?? true,
-    contextLines: step.context_lines ?? 3,
-    timeout_ms: step.timeout_ms ?? 15000,
-    earlyTermination: false,
-    literalSearch: step.literal_search ?? false,
-    origin: "llm",
-  });
-  const startText = compactText(textOf(start));
-  if (start?.isError) return { result: start, summary: "search: ERROR (start failed)", failed: true };
-  const sessionMatch = startText.match(/session:\s*([A-Za-z0-9_-]+)/i);
-  if (!sessionMatch) {
-    return {
-      result: start,
-      summary: "search: ERROR (missing session id)",
-      failed: true,
-    };
-  }
-
-  const sessionId = sessionMatch[1];
-  const deadline = Date.now() + (step.timeout_ms ?? 15000);
-  let latest = startText;
-  let searchFailed = false;
-  while (!/Status:\s*COMPLETED/i.test(latest) && Date.now() < deadline) {
-    if (context.signal?.aborted) break;
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    const page = await callChild("get_more_search_results", {
-      sessionId,
-      offset: 0,
-      length: maxResults,
-    });
-    latest = compactText(textOf(page));
-    if (page?.isError || /Status:\s*(?:FAILED|ERROR|CANCELLED)/i.test(latest)) {
-      searchFailed = true;
-      break;
-    }
-  }
-  const interrupted = context.signal?.aborted;
-  const completed = /Status:\s*COMPLETED/i.test(latest);
-  if (!completed && !searchFailed) await callChild("stop_search", { sessionId }).catch(() => {});
-
-  const count = latest.match(/Total results found:\s*(\d+)/i)?.[1]
-    ?? latest.match(/Total results:\s*(\d+)/i)?.[1]
-    ?? "?";
-  return {
-    result: { content: [{ type: "text", text: latest }] },
-    summary: interrupted ? "search: CANCELLED" : completed ? `search: OK (${count} results)` : `search: ${searchFailed ? "ERROR" : "TIMEOUT"} (not complete)`,
-    failed: interrupted || !completed || searchFailed,
-    status: interrupted ? (context.reason?.() || "cancelled") : (!completed && !searchFailed ? "timed_out" : undefined),
-  };
-}
-
-async function runAdmittedSearch(step, context, admission) {
-  const timeoutMs = step.timeout_ms ?? 15000;
-  const timeout = AbortSignal.timeout(timeoutMs);
-  const signal = context.signal ? AbortSignal.any([context.signal, timeout]) : timeout;
-  const root = admission.decisions[0].resolved_target;
+async function runSearch(step, context, admission) {
+  const root = admission.readContext ? admission.decisions[0].resolved_target : step.path;
   try {
-    // Depth zero runs Desktop Commander's allowedDirectories check without reading entries.
-    const checked = await callChild("list_directory", { path: root, depth: 0, origin: "llm" });
-    if (checked.isError) throw new Error("SEARCH_ROOT_UNAVAILABLE");
-    const results = await searchAdmittedFiles(step, {
-      root, signal,
+    const { results, notice } = await search(step, context, admission.readContext ? {
+      root,
       admitFile: async file => {
         const relative = path.relative(root, file);
         if (path.isAbsolute(relative) || relative === ".." || relative.startsWith(".." + path.sep)) return null;
@@ -320,15 +132,14 @@ async function runAdmittedSearch(step, context, admission) {
         if (resolved !== file || !(await fs.lstat(resolved).catch(() => null))?.isFile()) return null;
         return resolved;
       },
-    });
-    signal.throwIfAborted();
+    } : null);
     return {
-      result: { content: [{ type: "text", text: results.join("\n") || "No matches found." }] },
-      summary: `search: OK (${results.length} results shown)`,
+      result: { content: [{ type: "text", text: [notice, ...results].filter(Boolean).join("\n") || "No matches found." }] },
+      summary: `search: OK (${results.length} results shown${notice ? ", truncated" : ""})`,
       failed: false,
     };
-  } catch {
-    const status = context.signal?.aborted ? context.reason?.() || "cancelled" : timeout.aborted ? "timed_out" : "failed";
+  } catch (error) {
+    const status = context.signal?.aborted ? context.reason?.() || "cancelled" : error.name === "TimeoutError" ? "timed_out" : "failed";
     const summary = status === "timed_out" ? "search: TIMEOUT" : status === "cancelled" ? "search: CANCELLED" : "search: ERROR (admitted search failed)";
     return { result: { content: [{ type: "text", text: summary }] }, summary, failed: true, status };
   }
@@ -633,32 +444,29 @@ async function executeStep(step, context = {}) {
     case "codex":
       return (await getCodexAdapter()).execute(step, { ...context, sandbox: admission.sandbox });
     case "read": {
-      const result = await callChild("read_file", {
+      const result = await callLocal("read_file", {
         path: step.path,
         offset: step.offset ?? 0,
         length: step.length ?? 100,
-        origin: "llm",
-      });
-      return { result, summary: summarizeChildResult("read_file", result), failed: !!result?.isError };
+      }, context);
+      return { result, summary: summarizeLocalResult("read_file", result), failed: !!result?.isError };
     }
     case "edit": {
-      const result = await callChild("edit_block", {
+      const result = await callLocal("edit_block", {
         file_path: step.file_path,
         old_string: step.old_string,
         new_string: step.new_string,
         expected_replacements: step.expected_replacements ?? 1,
-        origin: "llm",
-      });
-      return { result, summary: summarizeChildResult("edit_block", result), failed: childResultFailed("edit_block", result) };
+      }, context);
+      return { result, summary: summarizeLocalResult("edit_block", result), failed: !!result.isError };
     }
     case "write": {
-      const result = await callChild("write_file", {
+      const result = await callLocal("write_file", {
         path: step.path,
         content: step.content,
         mode: step.mode ?? "rewrite",
-        origin: "llm",
-      });
-      return { result, summary: summarizeChildResult("write_file", result), failed: !!result?.isError };
+      }, context);
+      return { result, summary: summarizeLocalResult("write_file", result), failed: !!result?.isError };
     }
     case "run":
       return runCommand(step, context);
@@ -667,7 +475,7 @@ async function executeStep(step, context = {}) {
       return { result: { content: [{ type: "text", text: summary }] }, summary, failed: false };
     }
     case "search":
-      return admission.readContext ? runAdmittedSearch(step, context, admission) : runSearch(step, context);
+      return runSearch(step, context, admission);
     case "code":
       return runCodeMode(step.code, async (request, nestedContext) => {
         const parsed = StepSchema.safeParse(request);
@@ -679,8 +487,8 @@ async function executeStep(step, context = {}) {
         return { ...executed, output: compactText(textOf(executed.result)) };
       }, context);
     case "call": {
-      const result = await callChild(step.tool, step.arguments ?? {});
-      return { result, summary: summarizeChildResult(step.tool, result), failed: !!result?.isError, execution_unknown: !!result?.isError };
+      const result = await callLocal(step.tool, step.arguments ?? {}, context);
+      return { result, summary: summarizeLocalResult(step.tool, result), failed: !!result?.isError, execution_unknown: !!result?.execution_unknown };
     }
     default:
       throw new Error(`Unknown step kind: ${step.kind}`);
@@ -755,7 +563,7 @@ const PatchStep = z.object({
 });
 const CallStep = z.object({
   kind: z.literal("call"),
-  tool: z.string().describe("Any Desktop Commander tool, for work the other step kinds do not cover."),
+  tool: z.enum(toolNames).describe("Local operation"),
   arguments: z.record(z.string(), z.unknown()).default({}),
   expose: z.boolean().default(false),
   label: z.string().optional(),
@@ -811,7 +619,7 @@ const server = new McpServer({
   version: VERSION,
   icons: TR_ICONS,
 }, {
-  // Bound collection validation before requests can reach Commander's unpatched Zod 3.
+  // Bound nested collection work before validating the tool schema.
   maxToolInputElements: 10_000,
   instructions: "ThriftyRelay lets ChatGPT work on the user's PC.\n" +
     "Do direct work yourself with remote_task steps: read or search to look at files, edit, write, or patch for focused changes, and run for commands; then check the result with read or run.\n" +
@@ -898,7 +706,7 @@ registerTool("health", {
   inputSchema: z.object({}).strict(),
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
 }, async () => ({
-  content: [{ type: "text", text: `ThriftyRelay ${VERSION}: OK; ${platformName()}; file/shell tools available (${childTools.size} internal tools); ` +
+  content: [{ type: "text", text: `ThriftyRelay ${VERSION}: OK; ${platformName()}; file/shell tools available (${toolNames.length} internal tools); ` +
     `build=${START_BUILD}; source=${await sourceBuild(APP_DIR) === START_BUILD ? "current" : "changed-restart-required"}; ` +
     `codex=${process.env.THRIFTYRELAY_CODEX_WORKSPACE ? "target-configured" : "disabled"}; writers=${await taskManager.coordinationEnabled() ? "coordinated" : "legacy"}; ` +
     `scratch=${SCRATCH_ROOT ? "configured" : "disabled"}; enforcement=${await enforcementStatus()}` }],
@@ -909,7 +717,7 @@ registerTool("remote_task", {
   title: "Run Remote Task",
   description:
     "Run work on the user's PC. Steps run in order in one call; batch related work to keep tool cards few.\n" +
-    "Do direct work yourself: read or search to look at files, edit, write, or patch for focused changes, run for commands, code for several reads at once, and call for any other Desktop Commander tool.\n" +
+    "Do direct work yourself: read or search to look at files, edit, write, or patch for focused changes, run for commands, code for several reads at once, and call for any other local tool.\n" +
     "Use one codex step for investigation or changes across several files. It needs execution=async; then call remote_inspect with only its task_id to wait for the answer, review, and usage.\n" +
     "A step cannot see an earlier step's result in the same call. When a file's content decides the next step, read it in one call and act in the next.\n" +
     "execution=sync waits for the steps; execution=async returns a task ID. Use async for codex and for commands that may run longer than about a minute.\n" +
@@ -1225,4 +1033,5 @@ server.server.setRequestHandler(ListToolsRequestSchema, () => ({
 }));
 
 const transport = new StdioServerTransport();
+server.server.onclose = () => { void closeSessions(); };
 await server.connect(transport);

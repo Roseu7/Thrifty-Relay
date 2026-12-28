@@ -11,6 +11,9 @@ Platform-specific verification stays in the [known limitations](SECURITY.md#know
 
 ### Changed
 
+- Moved local operations into the MCP server and removed the separate Desktop Commander process. All ten public tool names remain available. See the [operational limits](docs/en/operations.md#local-operations).
+- Text reads count a final newline as part of the last line. Searches show a limit notice only when another permitted result was omitted.
+- Removed four Desktop Commander operations from `call` (`set_config_value`, `get_usage_stats`, `get_recent_tool_calls`, `give_feedback_to_desktop_commander`).
 - The defaults for `baseModel` and `upperModel` are now `gpt-6.1-terra/xhigh` and `gpt-6.3-astra/medium`, respectively. Saved settings take precedence.
 
 ## 0.4.2 - 2026-11-19

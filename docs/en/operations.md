@@ -45,6 +45,16 @@ For guarded Windows task-store writer protection, use [Windows MCP control](#win
 - Background mode survives terminal exit; logout or reboot can stop it.
 - Setup installs no systemd or launchd unit.
 
+## Local operations from the browser
+
+Keep using the existing `remote_task` steps `read`, `write`, `edit`, `search` and `run`. For interactive input or file moves, use `call` with the operation name in `tool` and its arguments in `arguments`. The MCP input schema lists all available names.
+Before upgrading, inspect active tasks and locks, then stop the old instance with its existing controls before replacing dependencies.
+
+- `read_file` accepts up to 64 MiB per file. `read_multiple_files` accepts up to 100 files and 64 MiB of combined output. Each task returns up to four images totaling 8 MiB, including embedded PDF images.
+- DOCX supports creating paragraphs and headings, reading text and replacing XML fragments. XLSX supports worksheets and ranges. Complex formatting may change on save. Writes to XLS, XLSB and XLSM are rejected.
+- `write_pdf` renders Markdown and inserts or deletes pages. Use a new `outputPath` when editing a PDF. Markdown rendering uses Node.js 22.12 or later and Puppeteer's Chrome with JavaScript and external resources disabled.
+- Pass the PID from `start_process` to `interact_with_process`, `read_process_output` or `force_terminate`. The server keeps up to 32 sessions with the last 262,144 characters per session and up to 16 search sessions.
+
 ## Windows MCP control
 
 After running work finishes and the restart is authorized:
@@ -75,7 +85,6 @@ The controller validates:
 - Launcher
 - Tunnel
 - MCP
-- Desktop Commander
 - Parent relationships
 - Process start identities
 - Port 8080 listener

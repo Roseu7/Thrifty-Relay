@@ -1,16 +1,15 @@
 import { spawn } from "node:child_process";
-import { createRequire } from "node:module";
+import { getDefaultEnvironment } from "@modelcontextprotocol/sdk/client/stdio.js";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
-const commanderRequire = createRequire(import.meta.resolve("@wonderwhy-er/desktop-commander/package.json"));
 const officeEntrypoint = fileURLToPath(new URL("./search-office-file.mjs", import.meta.url));
 const MAX_ARGUMENT_CHARS = 8192;
 
 async function* processRecords(executable, args, separator, signal, successCodes) {
   signal.throwIfAborted();
   const child = spawn(executable, args, {
-    signal, windowsHide: true, stdio: ["ignore", "pipe", "ignore"],
+    signal, env: getDefaultEnvironment(), windowsHide: true, stdio: ["ignore", "pipe", "ignore"],
   });
   let error;
   child.on("error", failure => { error = failure; });
@@ -36,7 +35,10 @@ async function* processRecords(executable, args, separator, signal, successCodes
 }
 
 export async function searchAdmittedFiles(step, { root, admitFile, signal }) {
-  const maxResults = step.max_results ?? 30;
+  const limit = step.max_results ?? 30;
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 10000) throw new Error("Invalid search limit");
+  // Only another admitted result proves that the visible page was truncated.
+  const maxResults = limit + 1;
   const content = step.search_type !== "files";
   const ignoreCase = step.ignore_case !== false;
   const filters = (step.file_pattern ?? "").split("|").map(pattern => pattern.trim()).filter(Boolean);
@@ -52,7 +54,7 @@ export async function searchAdmittedFiles(step, { root, admitFile, signal }) {
     listing.push(glob, exactName || isGlob ? step.pattern : "*" + step.pattern + "*");
   }
 
-  const { rgPath } = await import(pathToFileURL(commanderRequire.resolve("@vscode/ripgrep")).href);
+  const { rgPath } = await import("@vscode/ripgrep");
   const ripgrep = (args, separator) =>
     processRecords(rgPath, ["--no-config", "--no-follow", ...args], separator, signal, [0, 1]);
   const search = ["--json", "--line-number", "--max-depth", "0", "--max-count", String(maxResults)];
@@ -86,7 +88,7 @@ export async function searchAdmittedFiles(step, { root, admitFile, signal }) {
       results.push("📁 " + candidate);
     } else if (/\.(xlsx?|xlsm|xlsb|docx)$/i.test(file) &&
         (candidate === root || filters.some(filter => filter.toLowerCase().includes(path.extname(file).toLowerCase())))) {
-      const args = [officeEntrypoint, file, step.pattern, String(ignoreCase), String(maxResults - results.length)];
+      const args = [officeEntrypoint, file, step.pattern, String(ignoreCase), String(maxResults - results.length), String(!!step.literal_search)];
       for await (const record of processRecords(process.execPath, args, "\n", signal, [0])) {
         const { file, line, match } = JSON.parse(record);
         results.push(`📄 ${file}:${line} - ${match}`);
@@ -101,5 +103,7 @@ export async function searchAdmittedFiles(step, { root, admitFile, signal }) {
     if (results.length >= maxResults) break;
   }
   if (results.length < maxResults) await searchBatch();
-  return results;
+  const truncated = results.length > limit;
+  if (truncated) results.pop();
+  return { results, notice: truncated ? `Stopped at maxResults (${limit}): more results available.` : "" };
 }

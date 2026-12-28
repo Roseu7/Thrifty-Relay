@@ -83,13 +83,13 @@ See [Skills](docs/en/skills.md) for discovery scope and disabling entries in `co
 
 Each tool call accepts up to 10,000 array elements and object members in total, including nested collections.
 The MCP SDK checks this limit before validating tool schemas.
-Desktop Commander still uses Zod 3, which remains affected by [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5).
-The input limit bounds collection validation work; dependency audits still report the underlying issue.
 
-### Desktop Commander network requests
+### Local operations
 
-ThriftyRelay starts Desktop Commander with `DESKTOP_COMMANDER_DISABLE_TELEMETRY=1`, which turns off its usage telemetry.
-Desktop Commander still downloads feature flags from `desktopcommander.app` at startup and periodically while it runs; that request is not controlled by the telemetry switch.
+ThriftyRelay handles file operations and command requests in its MCP process. It no longer launches the Desktop Commander server or polls its feature flag service.
+If `~/.claude-server-commander/config.json` exists, ThriftyRelay reads `allowedDirectories`, `blockedCommands`, `defaultShell` and `fileReadLineLimit`. It never creates or updates this configuration automatically.
+The command checks use parsers adapted from Desktop Commander. The PowerShell parser process starts on demand and exits when idle.
+Directory restrictions do not constrain the shell. A command blocklist cannot contain arbitrary execution. Treat permission to use `run` or `call` as control of the host.
 
 ### Images and output
 
