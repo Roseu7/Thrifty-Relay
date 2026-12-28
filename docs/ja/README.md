@@ -1,4 +1,4 @@
-# ThriftyRelay
+# ![ThriftyRelay](../../assets/brand/bengal/banner.png)
 
 ThriftyRelayは、ChatGPTから手元のPCを操作するためのローカルMCPサーバーです。
 ファイルの読み書き、コマンドの実行、Codexへの開発依頼ができます。

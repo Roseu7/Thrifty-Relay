@@ -1,4 +1,4 @@
-# ThriftyRelay
+# ![ThriftyRelay](assets/brand/bengal/banner.png)
 
 ThriftyRelay is a local MCP server that lets ChatGPT read and edit files, run commands and delegate coding tasks to Codex on your computer.
 Codex uses your ChatGPT plan's usage limits without separate API charges.
