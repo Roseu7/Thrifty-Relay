@@ -27,11 +27,10 @@ npm ci
 npm install -g .
 ~~~
 
-`npm ci` runs as the root project, so the dependency overrides in `package.json` apply.
-Installing straight from a GitHub URL or the npm registry skips those overrides and installs dependency versions with known vulnerabilities.
-`npm install -g .` links the command to the clone, so ThriftyRelay always runs from it; keep the clone in place.
-npm may warn that the `thrifty-relay` install script was not allowed; `npm ci` has already run it.
-If npm's global directory needs administrator rights on your system, only the link step needs them; ThriftyRelay itself refuses to run as root.
+Run `npm ci` in the cloned repository to use the locked versions and the dependency overrides in `package.json`.
+The global command created by `npm install -g .` points to this directory, so keep the clone in place.
+If npm requires administrator privileges to create the link, use them only for this step.
+ThriftyRelay refuses to run as root.
 
 Prepare the following before running setup.
 

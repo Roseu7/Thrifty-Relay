@@ -8,12 +8,12 @@ ThriftyRelayは開発中で、第三者によるセキュリティ監査を受�
 
 ## サポートするバージョン
 
-タグ付きのリリースはまだありません。
-セキュリティ修正は`main`の最新コミットに入り、過去のコミットは個別に修正しません。
+セキュリティ修正は`main`に反映します。
+旧バージョンへの個別の修正は行いません。
 
 ## 脆弱性の報告
 
-脆弱性はGitHubの非公開の脆弱性報告で報告してください。
+脆弱性の報告にはGitHubの非公開フォームを使ってください。
 リポジトリの**Security**タブを開き、**Report a vulnerability**を選びます。
 公開のissue、pull request、ディスカッションでは報告しないでください。
 フォームが使えない場合は、脆弱性の詳細を含めずに、非公開の連絡先を求めるissueを開いてください。
@@ -96,10 +96,14 @@ MCP SDKがツールのスキーマを検証する前に、この上限を確認�
 <a id="local-operations"></a>
 ### ローカル操作
 
-ファイル操作とコマンドの受付はThriftyRelay本体で行います。Desktop Commanderのサーバーは起動せず、機能フラグの定期取得も行いません。
-既存の`~/.claude-server-commander/config.json`があれば、`allowedDirectories`、`blockedCommands`、`defaultShell`、`fileReadLineLimit`を読み取ります。ThriftyRelayはこの設定を自動作成・更新しません。
-禁止コマンドの判定にはDesktop Commander由来の解析コードを使います。PowerShellの構文解析用プロセスは必要時に起動し、待機中に終了します。
-ディレクトリ制限はシェルに適用されません。コマンドの拒否リストだけでは実行内容を制限しきれないため、`run`や`call`を許可する場合はホストの操作権限を渡すものとして扱ってください。
+`run`や`call`を許可すると、呼び出し元はThriftyRelayの実行アカウントの権限でコマンドを実行できます。
+`code`ステップから`run`や`call`を呼び出す場合も同じ権限で実行します。
+`allowedDirectories`はファイル操作に適用され、シェルのアクセス範囲は制限しません。
+`blockedCommands`だけでプログラムの実行を完全に防ぐことはできません。
+
+`~/.claude-server-commander/config.json`がある場合、ThriftyRelayは`allowedDirectories`、`blockedCommands`、`defaultShell`、`fileReadLineLimit`を読み取ります。
+このファイルを自動で作成したり、書き換えたりすることはありません。
+PowerShellの構文解析用プロセスは必要なときに起動し、30秒間使われなければ終了します。
 
 <a id="images-and-output"></a>
 ### 画像と出力

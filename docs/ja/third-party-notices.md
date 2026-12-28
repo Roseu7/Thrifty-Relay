@@ -28,7 +28,8 @@ ThriftyRelayのソースには[MIT License](../../LICENSE)が適用されます�
 | `unpdf` | `1.9.1` | MIT |
 | `zod` | `4.6.7` | MIT |
 
-コマンドの解析にはDesktop Commander 0.3.6のコードを一部改変して使用しています。[著作権表示とMITライセンス](../../src/command-policy/LICENSE)を同梱しています。
+コマンドの解析にはDesktop Commander 0.3.6のコードを一部改変して使用しています。
+[著作権表示とMITライセンス](../../src/command-policy/LICENSE)を同梱しています。
 
 ## 開発時の直接依存
 
@@ -42,10 +43,13 @@ ThriftyRelayのソースには[MIT License](../../LICENSE)が適用されます�
 ビルドの`legalComments: "none"`は、生成HTMLからライセンスのコメントを除去します。
 配布前に、HTMLと実際に含まれた依存関係を確認してください。
 
-## Apache-2.0のCodex SDK
+## Apache-2.0の依存パッケージ
 
 `@openai/codex-sdk`のApache License 2.0本文は、`node_modules/@openai/codex-sdk/LICENSE`にあります。
 対象OS向けのCLIとネイティブ依存関係に含まれるNOTICEファイルも確認してください。
+
+`puppeteer`の`package.json`にはApache-2.0と記載されています。
+Chromeを同梱する場合は、Chromeのライセンスと通知も別途確認してください。
 
 再配布では[Apache License 2.0の第4条](https://www.apache.org/licenses/LICENSE-2.0)を確認します。
 該当するライセンス、著作権表示、帰属表示、NOTICEを保持し、必要な箇所には変更を明示してください。

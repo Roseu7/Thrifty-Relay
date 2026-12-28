@@ -1,27 +1,18 @@
 # ThriftyRelay
 
-ThriftyRelay is a local MCP server that lets ChatGPT hand coding work to Codex on your own machine.
-Codex uses your ChatGPT sign-in and your plan's Codex limits, without separate API billing.
+ThriftyRelay is a local MCP server that lets ChatGPT read and edit files, run commands and delegate coding tasks to Codex on your computer.
+Codex uses your ChatGPT plan's usage limits without separate API charges.
 
-[日本語](docs/ja/README.md) | English
+[日本語](docs/ja/README.md) | [Documentation](docs/en/README.md) | [Changelog](CHANGELOG.md)
 
-[Documentation](docs/en/README.md)
-
-ThriftyRelay is maintained by Roseu and is not affiliated with OpenAI.
-The npm package is not published; install it from a clone as shown below.
-Before 1.0, a minor release may include breaking changes; check the [changelog](CHANGELOG.md) before updating.
-
-- Checks five-hour and weekly limits before each new request. By default, ChatGPT asks for approval when either remaining limit falls to or below its threshold.
-- Records Codex request IDs. An unchanged resend returns the original task.
-- Retains unknown write outcomes for review and recovery.
+Roseu maintains ThriftyRelay independently of OpenAI.
 
 ## How it works
 
-1. ChatGPT plans the work and calls ThriftyRelay's MCP tools through an OpenAI tunnel.
-2. `tunnel-client` on your machine passes each call to the local ThriftyRelay server.
-3. ThriftyRelay checks admission, and the quota limits for Codex work, then runs the step: Codex for coding work, or a direct file read or command.
-4. ThriftyRelay records the request and returns the changed files and command output.
-5. ChatGPT reviews that evidence and decides whether the work is done.
+ChatGPT connects through an OpenAI tunnel to `tunnel-client` on your computer.
+ThriftyRelay checks each request before running it.
+For Codex tasks, it checks your five-hour and weekly limits. By default, it asks for approval when either remaining allowance is at or below its threshold.
+Resending the same Codex request with the same ID returns the original task.
 
 ## Requirements
 
@@ -46,9 +37,8 @@ npm install -g .
 ~~~
 
 `npm install -g .` links the `thriftyrelay` command to this clone, so keep the clone where it is.
-npm may warn that the `thrifty-relay` install script was not allowed; `npm ci` has already run it.
 
-Run setup from the directory you want Codex to work in; setup offers it as the workspace.
+Run setup from the directory you want to use as your Codex workspace.
 
 ### Windows
 
@@ -65,8 +55,7 @@ thriftyrelay setup
 thriftyrelay start
 ~~~
 
-Linux and macOS setup saves the configuration and does not start anything; `start` runs it in the background, and `thriftyrelay stop` stops it.
-[Setup](docs/en/setup.md) explains the startup modes and what setup verifies.
+`setup` saves the configuration. `start` runs ThriftyRelay in the background. Use `thriftyrelay stop` to stop it.
 
 ### Connect ChatGPT
 
@@ -82,32 +71,20 @@ Keep ThriftyRelay running, then add it to ChatGPT on the web:
 ## Try it
 
 Start a new conversation, type `@`, select `ThriftyRelay`, and ask it to call `health`.
-A healthy reply looks like this:
-
-~~~text
-ThriftyRelay <version>: OK; Windows; file/shell tools available (26 internal tools); build=<build>; source=current; codex=target-configured; writers=coordinated; scratch=configured; enforcement=unregistered
-~~~
 
 | Response | Meaning or next step |
 | --- | --- |
 | Starts with `ThriftyRelay <version>: OK` | ChatGPT reached the server. |
-| `codex=target-configured` | A Codex workspace is configured. Try the small task below to check execution. |
+| `codex=target-configured` | A Codex workspace is configured. |
 | `codex=disabled` | Configure a Codex workspace with setup. |
 | `source=changed-restart-required` | Source files changed after startup. Follow the [restart procedure](docs/en/operations.md#update-and-restart-cautions) before sending work. |
 
-Then give Codex a small task that does not change anything, for example: ask Codex to list the files in the workspace and explain what the project does.
-
 > [!WARNING]
-> Without a registered [admission policy](docs/en/admission.md), Codex uses `danger-full-access` under the account running ThriftyRelay.
-> The policy selects the Codex worker's sandbox.
+> Without a registered [admission policy](docs/en/admission.md), Codex runs with `danger-full-access` under the account running ThriftyRelay.
+> Workspace and write-scope checks govern which requests are accepted. The Codex sandbox controls filesystem access.
 
-Working-directory and write-scope checks control request admission; the worker sandbox controls filesystem access.
-If a write ends with an unknown outcome, follow [recovery](docs/en/recovery.md) instead of resending it.
-
-## Skills
-
-The startup catalog lists global Codex Skills from `~/.codex/skills`.
-See [Skills](docs/en/skills.md) for selection, disabling entries with `enabled = false`, and handling their contents as untrusted data within the existing permissions.
+To check Codex execution, ask it to list the files in the workspace and describe the project.
+If the outcome of a write is unknown, follow the [recovery guide](docs/en/recovery.md) before retrying.
 
 ## Documentation
 
@@ -122,15 +99,10 @@ See [Skills](docs/en/skills.md) for selection, disabling entries with `enabled =
 | Investigate an unknown execution | [Recovery](docs/en/recovery.md) |
 | Understand implementation and contribute | [Documentation index](docs/en/README.md) |
 
-## Development
-
-`npm ci`, `node scripts/check-syntax.mjs`, and `npm test` run the offline checks.
-[CONTRIBUTING.md](CONTRIBUTING.md) lists the per-area test commands.
-
 ## Contributing
 
-Bug reports, documentation fixes, and focused changes are welcome.
-Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), and see [CHANGELOG.md](CHANGELOG.md) for changes.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development and testing instructions.
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

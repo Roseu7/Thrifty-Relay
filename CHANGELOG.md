@@ -7,14 +7,21 @@ Releases use semantic versioning.
 Before 1.0.0, a minor release may change MCP tool inputs and outputs, settings keys, environment variables, or CLI commands without keeping the old form; such changes are listed under Changed or Removed.
 Platform-specific verification stays in the [known limitations](SECURITY.md#known-limitations).
 
-## Unreleased
+## 0.5.0 - 2026-12-28
+
+### Added
+
+- You can select `gpt-6.3-astra` for `baseModel` or `upperModel`. See [supported reasoning efforts](docs/en/settings.md).
 
 ### Changed
 
-- Moved local operations into the MCP server and removed the separate Desktop Commander process. All ten public tool names remain available. See the [operational limits](docs/en/operations.md#local-operations).
-- Text reads count a final newline as part of the last line. Searches show a limit notice only when another permitted result was omitted.
-- Removed four Desktop Commander operations from `call` (`set_config_value`, `get_usage_stats`, `get_recent_tool_calls`, `give_feedback_to_desktop_commander`).
-- The defaults for `baseModel` and `upperModel` are now `gpt-6.1-terra/xhigh` and `gpt-6.3-astra/medium`, respectively. Saved settings take precedence.
+- ThriftyRelay now runs file, search and shell operations in the MCP server. Each server instance uses one fewer Node.js process. The names of the registered MCP tools are unchanged. See [local operations](docs/en/operations.md#local-operations) for supported formats and limits.
+- Text reads no longer count a trailing newline as an extra line. Searches report truncation only when at least one more result is available.
+- The defaults are now `gpt-6.1-terra/xhigh` for `baseModel` and `gpt-6.3-astra/medium` for `upperModel`. Saved settings take precedence.
+
+### Removed
+
+- The `call` step in `remote_task` no longer accepts `set_config_value`, `get_usage_stats`, `get_recent_tool_calls` or `give_feedback_to_desktop_commander`. Remove these calls from your workflows before upgrading.
 
 ## 0.4.2 - 2026-11-19
 

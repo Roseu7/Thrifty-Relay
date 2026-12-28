@@ -11,14 +11,12 @@ For request fields and task procedures see [delegation](orchestration.md).
 
 ## Purpose and scope
 
-The design keeps ChatGPT able to judge from real files and command results without re-executing a write whose outcome is unknown.
-The scope covers the MCP server, the Codex adapter, the CLI, per-OS credentials and process operations, and the task store.
-The external tunnel, Codex SDK/CLI, and ChatGPT host provide the services used by these components.
+ThriftyRelay records command output and file changes so ChatGPT can review the result without repeating a write whose outcome is unknown.
+The MCP server handles file operations, searches and shell commands. The Codex adapter starts workers through the Codex SDK and CLI.
+The CLI manages setup, credentials and processes using the services available on each operating system.
 
-On Windows this checkout is both the development source and the launcher of the running MCP.
-A running process keeps the code it loaded, while a newly spawned worker reads the current files.
-Check active work and locks before you change runtime code or restart.
-The [operations guide](operations.md#update-and-restart-cautions) lists the switch conditions.
+If you run ThriftyRelay from a Git checkout, an existing process can keep using code it has already loaded while new workers load the updated files.
+Check active tasks and locks before [updating or restarting the server](operations.md#update-and-restart-cautions).
 
 ## Terms
 

@@ -8,8 +8,7 @@ Without a registration, Codex uses `danger-full-access` under the account runnin
 
 ## Supported versions
 
-There are no tagged releases yet.
-Security fixes go to the latest commit on `main`, and older commits are not patched separately.
+Security fixes go to `main`. We do not backport them to older releases.
 
 ## Reporting a vulnerability
 
@@ -86,10 +85,14 @@ The MCP SDK checks this limit before validating tool schemas.
 
 ### Local operations
 
-ThriftyRelay handles file operations and command requests in its MCP process. It no longer launches the Desktop Commander server or polls its feature flag service.
-If `~/.claude-server-commander/config.json` exists, ThriftyRelay reads `allowedDirectories`, `blockedCommands`, `defaultShell` and `fileReadLineLimit`. It never creates or updates this configuration automatically.
-The command checks use parsers adapted from Desktop Commander. The PowerShell parser process starts on demand and exits when idle.
-Directory restrictions do not constrain the shell. A command blocklist cannot contain arbitrary execution. Treat permission to use `run` or `call` as control of the host.
+Granting access to `run` or `call` lets the caller execute commands with the permissions of the account running ThriftyRelay.
+The same permissions apply when a `code` step invokes `run` or `call`.
+The `allowedDirectories` setting applies to file operations. It does not restrict the shell.
+The `blockedCommands` list cannot prevent all ways of running a program.
+
+ThriftyRelay reads `allowedDirectories`, `blockedCommands`, `defaultShell` and `fileReadLineLimit` from `~/.claude-server-commander/config.json` if it exists.
+ThriftyRelay does not create or modify this file automatically.
+The PowerShell parser starts on demand and exits after 30 seconds of inactivity.
 
 ### Images and output
 

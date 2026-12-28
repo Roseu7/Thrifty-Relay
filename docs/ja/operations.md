@@ -54,13 +54,18 @@ Codexジョブのキャンセルは、ThriftyRelayの停止とは別の操作で
 <a id="local-operations"></a>
 ## ブラウザからのローカル操作
 
-`remote_task`の`read`、`write`、`edit`、`search`、`run`は従来の形式で使えます。対話入力やファイル移動などは、`call`の`tool`に操作名、`arguments`に引数を指定します。利用可能な名前はMCPの入力スキーマにあります。
-旧版から更新する際は、実行中のタスクとロックを確認し、旧版の手順で停止してから依存関係を入れ替えてください。
+ファイルの読み書きや編集、検索、コマンド実行には、`remote_task`の`read`、`write`、`edit`、`search`、`run`を使います。
+ファイルの移動など、ほかの操作には`call`ステップを使い、`tool`に操作名、`arguments`に引数を指定します。
+利用できる操作はMCPの入力スキーマで確認できます。
 
-- `read_file`は1ファイル64MiBまでです。`read_multiple_files`は最大100ファイル、合計出力64MiBまでです。画像の返却上限はPDFの埋め込み画像を含めて1タスク4枚、計8MiBです。
-- DOCXは段落と見出しの作成、本文の確認、XMLの部分置換に対応します。XLSXはシートと範囲を扱えます。複雑な書式の保持は保証されません。XLS、XLSB、XLSMへの書き込みは拒否します。
-- `write_pdf`はMarkdownからの作成とページの挿入・削除に対応します。既存のPDFを編集する場合は未使用の`outputPath`を指定します。Markdownの変換にはNode.js 22.12以降とPuppeteer用のChromeを使い、JavaScriptと外部リソースの読み込みを止めます。
-- `start_process`の戻り値にあるPIDを`interact_with_process`、`read_process_output`、`force_terminate`に渡します。セッションは最大32件で、各出力の末尾262,144文字までを保持します。検索セッションは最大16件です。
+| 操作 | 動作と制限 |
+| --- | --- |
+| ファイルの読み取り | `read_file`は1ファイルあたり64MiBまで、`read_multiple_files`は100ファイルまでで、出力の合計は64MiBまでです。 |
+| 画像の取得 | PDFから抽出した画像を含め、1タスクで返せる画像は最大4枚、合計8MiBまでです。 |
+| Office文書の編集 | DOCXでは段落や見出しの作成、本文の読み取り、XMLの部分置換ができます。XLSXではシートとセル範囲を指定できます。保存時に複雑な書式が変わる場合があります。XLS、XLSB、XLSMへの書き込みは拒否されます。 |
+| PDFの作成と編集 | `write_pdf`でMarkdownからの変換やページの挿入、削除ができます。既存のPDFを編集する場合は、`outputPath`に未使用のファイルパスを指定します。Markdownの変換にはNode.js 22.12以降とPuppeteer用のChromeが必要です。変換中はJavaScriptを無効にし、外部リソースの読み込みを遮断します。 |
+| 対話型コマンドの実行 | `start_process`が返すPIDを`interact_with_process`、`read_process_output`、`force_terminate`に渡します。サーバーは最大32セッションを保持し、セッションごとに出力の末尾262,144文字を保存します。 |
+| 検索 | サーバーは最大16件の検索セッションを保持します。件数上限を超える閲覧可能な結果がある場合、応答に`Stopped at maxResults`と表示されます。 |
 
 <a id="windows-mcp-control"></a>
 ## Windows MCPの制御
@@ -223,21 +228,22 @@ ThriftyRelayを停止できない場合や、その所有権を確認できな�
 <a id="updates-and-restarts"></a>
 ## 更新と再起動
 
-このチェックアウトは実MCPの起動元でもあります。
-既存のプロセスには読み込み済みのコードが残り、新しいワーカーは変更したファイルをすぐに読む場合があります。
+1.0より前はマイナーリリースでも互換性のない変更が入るため、更新前に[更新履歴](changelog.md)を確認してください。
 
-1. ソースや依存関係を変更する前に、作業を完了するか安全にキャンセルし、保持された結果不明の記録を確認します。
-2. クローンで`git pull`を実行してから`npm ci`を実行します。
-   リンクした`thriftyrelay`コマンドは、入れ直さなくても更新後の内容で動きます。
-3. 差分、ソースと依存関係のバージョン、対象を絞った検証結果を確認します。
-4. デプロイ後に再起動します。
-   Windowsでは、該当する場合に[Windows MCPの制御](#windows-mcp-control)を使います。
-5. ホストを再接続するか、ツール定義を更新します。
-6. ChatGPTから`health`を呼び、意図したタスクとカードの動作を確認します。
+1. 実行中のタスクを完了するか、安全にキャンセルします。
+   実行ロックを確認し、結果が不明な書き込みがあれば[復旧手順](recovery.md)に従います。
+2. [起動方式に応じた手順](#daily-lifecycle)でThriftyRelayを停止します。
+   HTTPブリッジを別のサービスとして管理している場合は、そのサービスも停止します。
+3. インストール先で`git pull --ff-only`、`npm ci`の順に実行します。
+   `thriftyrelay`コマンドのリンクはそのまま使えます。
+4. ThriftyRelayと停止したブリッジを起動します。
+   同じタスクストアを共有するプロセスはすべて同じバージョンに揃えてください。
+5. MCPクライアントを再接続するか、ツール定義を更新します。
+   `health`を呼び出し、バージョンと`source=current`を確認します。
 
-同じタスクストアで動かす実装バージョンは1つに揃えてください。
-起動後にハッシュ対象のソースが変わると、`health`は`source=changed-restart-required`を返し、書き込む可能性のある依頼を拒否します。
-文書はソースハッシュの対象外なので、再起動は不要です。
+稼働中に実行ファイルやソースを変更すると、`health`は`source=changed-restart-required`を返し、書き込みを伴う可能性のある依頼を拒否します。
+Windowsのスケジュールタスクが稼働中の場合は、[Windows MCPの制御](#windows-mcp-control)に従ってロックを確認しながら再起動してください。
+文書のみの変更では再起動は不要です。
 
 <a id="troubleshooting"></a>
 ## トラブルシューティング

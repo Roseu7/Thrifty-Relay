@@ -5,17 +5,31 @@
 主な変更は[Keep a Changelog 1.1.0](https://keepachangelog.com/ja/1.1.0/)の分類で記載します。
 リリースはセマンティックバージョニングに従います。
 1.0.0より前は、マイナーリリースでもMCPツールの入出力、設定キー、環境変数、CLIコマンドを旧形式を残さずに変更することがあります。
-その場合はChangedかRemovedに記載します。
+その場合は「変更」か「削除」に記載します。
 OSごとの確認状況は[既知の制限](security.md#既知の制限)にあります。
 
-## Unreleased
+## 0.5.0 - 2026-12-28
 
-### Changed
+### 追加
 
-- ローカル操作をMCP本体に移し、Desktop Commanderの別プロセスを廃止しました。公開ツール10個の名前は維持しています。[運用上の制限](operations.md#local-operations)も確認してください。
-- テキスト末尾の改行を最終行の一部として数えます。検索では、上限を超える閲覧可能な結果があるときだけ、打ち切りを表示します。
-- `call`からDesktop Commander固有の`set_config_value`、`get_usage_stats`、`get_recent_tool_calls`、`give_feedback_to_desktop_commander`を削除しました。
-- `baseModel`の既定値を`gpt-6.1-terra/xhigh`に、`upperModel`の既定値を`gpt-6.3-astra/medium`に変更しました。保存済みの設定がある項目では、その値を引き続き使います。
+- `baseModel`と`upperModel`で`gpt-6.3-astra`を選択できるようになりました。
+  指定できる推論の強さは[設定ガイド](settings.md)を参照してください。
+
+### 変更
+
+- ファイル操作、検索、コマンド実行をThriftyRelay本体に移しました。
+  MCPサーバーごとに、常駐するNode.jsプロセスが1つ減ります。
+  登録済みのMCPツールの名前は変わりません。
+  対応するファイル形式と制限は[ローカル操作](operations.md#local-operations)を参照してください。
+- テキストの読み取りで、末尾の改行を余分な1行として数えなくなりました。
+  検索では、上限を超える結果がある場合に限り、打ち切りを表示します。
+- `baseModel`のデフォルトを`gpt-6.1-terra/xhigh`に、`upperModel`のデフォルトを`gpt-6.3-astra/medium`に変更しました。
+  保存済みの設定が優先されます。
+
+### 削除
+
+- `remote_task`の`call`ステップで`set_config_value`、`get_usage_stats`、`get_recent_tool_calls`、`give_feedback_to_desktop_commander`を指定できなくなりました。
+  これらを使っている場合は、更新前に該当する呼び出しを削除してください。
 
 ## 0.4.2 - 2026-11-19
 
@@ -31,7 +45,7 @@ OSごとの確認状況は[既知の制限](security.md#既知の制限)にあ�
 
 ## 0.4.1 - 2026-10-27
 
-### Added
+### 追加
 
 - `baseModel`と`upperModel`の選択肢に`gpt-6.1-terra`（`medium`、`high`、`xhigh`、`max`）を追加しました。デフォルトは変わりません。
 

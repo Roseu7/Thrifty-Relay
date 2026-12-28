@@ -42,10 +42,12 @@ In particular, the settings UI build bundles `ui/settings.mjs` and its imports i
 The bundler uses `legalComments: "none"` and removes legal comments from the generated HTML.
 Review the built HTML and the dependencies actually included before distribution.
 
-## Apache-2.0 Codex SDK
+## Apache-2.0 dependencies
 
 The installed `@openai/codex-sdk` contains its Apache License 2.0 text at `node_modules/@openai/codex-sdk/LICENSE`.
 Also check any NOTICE files included with the SDK's CLI and native dependencies for the target platform.
+
+The `puppeteer` package declares Apache-2.0 in its `package.json`. If you bundle Chrome, check its license and notices separately.
 
 For redistribution, review [Apache License 2.0, section 4](https://www.apache.org/licenses/LICENSE-2.0).
 Preserve the applicable license, copyright, attribution, and NOTICE material, and identify modifications where required.

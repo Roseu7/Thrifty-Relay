@@ -45,15 +45,21 @@ For guarded Windows task-store writer protection, use [Windows MCP control](#win
 - Background mode survives terminal exit; logout or reboot can stop it.
 - Setup installs no systemd or launchd unit.
 
+<a id="local-operations"></a>
 ## Local operations from the browser
 
-Keep using the existing `remote_task` steps `read`, `write`, `edit`, `search` and `run`. For interactive input or file moves, use `call` with the operation name in `tool` and its arguments in `arguments`. The MCP input schema lists all available names.
-Before upgrading, inspect active tasks and locks, then stop the old instance with its existing controls before replacing dependencies.
+Use the `read`, `write`, `edit`, `search` and `run` steps in `remote_task` for common operations.
+For other operations, such as moving a file, use a `call` step. Set `tool` to the operation name and pass its parameters in `arguments`.
+The MCP input schema lists the supported operations.
 
-- `read_file` accepts up to 64 MiB per file. `read_multiple_files` accepts up to 100 files and 64 MiB of combined output. Each task returns up to four images totaling 8 MiB, including embedded PDF images.
-- DOCX supports creating paragraphs and headings, reading text and replacing XML fragments. XLSX supports worksheets and ranges. Complex formatting may change on save. Writes to XLS, XLSB and XLSM are rejected.
-- `write_pdf` renders Markdown and inserts or deletes pages. Use a new `outputPath` when editing a PDF. Markdown rendering uses Node.js 22.12 or later and Puppeteer's Chrome with JavaScript and external resources disabled.
-- Pass the PID from `start_process` to `interact_with_process`, `read_process_output` or `force_terminate`. The server keeps up to 32 sessions with the last 262,144 characters per session and up to 16 search sessions.
+| Operation | Limits and behavior |
+| --- | --- |
+| Read files | `read_file` accepts up to 64 MiB per file. `read_multiple_files` accepts up to 100 files with up to 64 MiB of combined output. |
+| Return images | A task can return up to four images totaling at most 8 MiB, including images extracted from PDFs. |
+| Edit Office documents | For DOCX, you can create paragraphs and headings, read text and replace XML fragments. For XLSX, you can select a worksheet and cell range. Saving may alter complex formatting. ThriftyRelay rejects writes to XLS, XLSB and XLSM files. |
+| Write PDFs | `write_pdf` converts Markdown to PDF and can insert or delete pages. To edit an existing PDF, set `outputPath` to a path that does not already exist. Markdown conversion requires Node.js 22.12 or later and Puppeteer's Chrome. It disables JavaScript and blocks external resources. |
+| Run interactive commands | Pass the PID from `start_process` to `interact_with_process`, `read_process_output` or `force_terminate`. The server retains up to 32 sessions and the last 262,144 characters of output per session. |
+| Search | The server retains up to 16 search sessions. If the result limit omits a result you can read, the response includes `Stopped at maxResults`. |
 
 ## Windows MCP control
 
@@ -200,19 +206,17 @@ Language resolution is explicit override, saved value, OS locale, then English.
 <a id="update-and-restart-cautions"></a>
 ## Updates and restarts
 
-This checkout is also the live MCP entrypoint.
-Loaded code stays in an existing process, while a new worker may read changed files immediately.
+Before 1.0, minor releases may include breaking changes. Read the [changelog](../../CHANGELOG.md) before updating.
 
-1. Finish or safely cancel active work and inspect retained unknown outcomes before editing source or updating dependencies.
-2. In the clone, run `git pull` and then `npm ci`. The linked `thriftyrelay` command picks up the update without reinstalling.
-3. Review the diff, source and dependency versions, and focused checks.
-4. Restart after deployment, using [Windows MCP control](#windows-mcp-control) where applicable.
-5. Reconnect the host or refresh its tool definitions.
-6. Ask ChatGPT to call `health`, then verify the intended task and card behavior.
+1. Finish or safely cancel active tasks. Check execution locks and [resolve unknown write outcomes](recovery.md).
+2. Stop ThriftyRelay using the [controls for your installation](#daily-lifecycle). Stop separately managed bridges with their service manager.
+3. In the installation directory, run `git pull --ff-only` and then `npm ci`. You can keep the existing `thriftyrelay` command link.
+4. Start ThriftyRelay and any bridges you stopped. Use the same version for every process sharing a task store.
+5. Reconnect your MCP client or refresh its tool definitions. Call `health` and check the version and `source=current`.
 
-Keep one implementation version per task store.
-When hashed source files change after startup, `health` reports `source=changed-restart-required` and requests that may write are rejected.
-Documents are excluded from the source hash and need no restart.
+If you change runtime files while the server is running, `health` reports `source=changed-restart-required` and the server rejects requests that could write data.
+For a running Windows scheduled task, follow [Windows MCP control](#windows-mcp-control) to restart with lock checks.
+Documentation changes alone do not require a restart.
 
 ## Troubleshooting
 
