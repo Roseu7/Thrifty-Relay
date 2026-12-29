@@ -14,6 +14,8 @@ ThriftyRelay checks each request before running it.
 For Codex tasks, it checks your five-hour and weekly limits. By default, it asks for approval when either remaining allowance is at or below its threshold.
 Resending the same Codex request with the same ID returns the original task.
 
+Other MCP clients can connect over Streamable HTTP through the [local HTTP bridge](docs/en/http-bridge.md).
+
 ## Requirements
 
 - Node.js 22 or later, npm, and Git

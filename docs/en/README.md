@@ -8,6 +8,7 @@ Use the guides below for a specific task; the reference and explanation document
 | Task | Guide |
 | --- | --- |
 | Install on Windows, Linux, or macOS | [Setup](setup.md) |
+| Connect an MCP client over Streamable HTTP | [HTTP bridge](http-bridge.md) |
 | Interpret diagnostic results | [Doctor reference](setup.md#doctor-reference) |
 
 ## Operations and recovery

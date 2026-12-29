@@ -17,6 +17,8 @@ ThriftyRelayは依頼ごとに実行可否を判定します。
 Codexへの依頼では5時間枠と週間枠を確認し、デフォルトではどちらかの残量がしきい値以下になると承認を求めます。
 同じIDで同じ内容を再送すると、元のタスクを返します。
 
+ほかのMCPクライアントからは、[ローカルHTTPブリッジ](http-bridge.md)を使ってStreamable HTTPで接続できます。
+
 ## 必要なもの
 
 - Node.js 22以降、npm、Git
@@ -98,6 +100,7 @@ Codexの動作確認には「作業ディレクトリのファイルを一覧に
 | 目的 | ガイド |
 | --- | --- |
 | 導入と接続 | [セットアップ](setup.md) |
+| Streamable HTTPでの接続 | [HTTPブリッジ](http-bridge.md) |
 | 起動、停止、更新、アンインストール | [運用](operations.md) |
 | モデルと利用枠の動作を選ぶ | [設定](settings.md) |
 | Codexへ依頼して結果を確認する | [委任](orchestration.md) |

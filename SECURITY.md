@@ -62,6 +62,15 @@ The tunnel receives `CONTROL_PLANE_API_KEY` in its environment; the MCP bootstra
 Runtime configuration, tunnel arguments, and runtime logs are not intended secret stores.
 However, the macOS backend writes the secret through `security` argv, which can expose it to process inspection during the write.
 
+### HTTP bridge
+
+Anyone who can reach the [HTTP bridge](docs/en/http-bridge.md) and present its Bearer token can submit tasks under the account running the bridge.
+These tasks can modify files and run commands. Without a registered [admission policy](docs/en/admission.md), ThriftyRelay skips the approval card for these operations.
+
+The bridge listens only on `127.0.0.1`. For remote access, use HTTPS and restrict who can connect at the proxy or tunnel.
+Keep the token out of URLs and logs, including proxy logs.
+If you suspect a leak, stop the bridge, review recent tasks and restart with a new token. Update the client as well.
+
 ### Local controls
 
 A process running as the same user may inspect the initial environment, files, or credential-store entries.
